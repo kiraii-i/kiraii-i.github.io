@@ -654,3 +654,31 @@ button:focus-visible, textarea:focus-visible { outline: 1px solid rgba(0, 122, 2
   color: #d4d4d4 !important;
 }
 .ide-shell[data-theme="dark"] .code-textarea { z-index: 2; }
+
+/* DevLab palette: the same semantic syntax colors in both themes. */
+.ide-shell[data-theme="dark"],
+.ide-shell[data-theme="light"] {
+  --syntax-comment: #7f8c8d;
+  --syntax-string: #d19a66;
+  --syntax-number: #e5a34b;
+  --syntax-keyword: #e06c75;
+  --syntax-name: #61afef;
+  --syntax-operator: #abb2bf;
+  --syntax-function: #c678dd;
+  --syntax-builtin: #56b6c2;
+  --file-logo-dot: #ffffff;
+}
+.ide-shell[data-theme] .syntax-comment { color: var(--syntax-comment); }
+.ide-shell[data-theme] .syntax-string { color: var(--syntax-string); }
+.ide-shell[data-theme] .syntax-number { color: var(--syntax-number); }
+.ide-shell[data-theme] .syntax-keyword { color: var(--syntax-keyword); }
+.ide-shell[data-theme] .syntax-name { color: var(--syntax-name); }
+.ide-shell[data-theme] .syntax-operator { color: var(--syntax-operator); }
+.ide-shell[data-theme] .syntax-function { color: var(--syntax-function); }
+.ide-shell[data-theme] .syntax-builtin { color: var(--syntax-builtin); }
+.language-file-icon { width: 17px; height: 17px; flex: 0 0 17px; display: block; }
+.python-file-icon { color: #3776ab; }
+.c-file-icon { color: #659ad2; }
+.brand-copy { display: flex; align-items: baseline; gap: 7px; }
+.brand-logo { color: #61afef; font: 700 13px/1 var(--font-code); letter-spacing: -2px; }
+.brand-tagline { color: var(--muted); font: 9px var(--font-code); letter-spacing: .25px; }

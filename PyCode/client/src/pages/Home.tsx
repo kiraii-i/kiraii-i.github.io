@@ -6,7 +6,6 @@ import {
   Clock3,
   Code2,
   Download,
-  FileCode2,
   Files,
   FolderOpen,
   Package,
@@ -125,6 +124,24 @@ function downloadText(filename: string, text: string) {
   link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+function LanguageFileIcon({ name }: { name: string }) {
+  const isPython = name.toLowerCase().endsWith(".py");
+  if (isPython)
+    return (
+      <svg className="language-file-icon python-file-icon" viewBox="0 0 24 24" aria-label="Python file" role="img">
+        <path fill="currentColor" d="M12 2.5h-4A4.5 4.5 0 0 0 3.5 7v3A4.5 4.5 0 0 0 8 14.5h3.5V11H8a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4v3h3.5V5A2.5 2.5 0 0 0 12 2.5Z" />
+        <circle cx="9" cy="6.8" r=".8" fill="var(--file-logo-dot, #fff)" />
+        <path fill="currentColor" d="M12 21.5h4a4.5 4.5 0 0 0 4.5-4.5v-3a4.5 4.5 0 0 0-4.5-4.5h-3.5V13H16a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-4v-3H8.5v4A2.5 2.5 0 0 0 12 21.5Z" />
+        <circle cx="15" cy="17.2" r=".8" fill="var(--file-logo-dot, #fff)" />
+      </svg>
+    );
+  return (
+    <svg className="language-file-icon c-file-icon" viewBox="0 0 24 24" aria-label="C file" role="img">
+      <text x="12" y="18" textAnchor="middle" fontSize="17" fontWeight="800" fontFamily="Arial, sans-serif">C</text>
+    </svg>
+  );
 }
 
 function getPythonErrorLine(text: string): number | null {
@@ -1082,9 +1099,12 @@ export default function Home() {
           aria-label="Toggle Explorer"
         >
           <span className="brand-mark">
-            <Code2 size={17} strokeWidth={2.5} />
+            <span className="brand-logo" aria-hidden="true">&lt;/&gt;</span>
           </span>
-          <span className="brand-name">pycode</span>
+          <span className="brand-copy">
+            <span className="brand-name">DevLab</span>
+            <span className="brand-tagline">Cloud IDE</span>
+          </span>
         </button>
         <div className="topbar-divider" />
         <div
@@ -1237,7 +1257,7 @@ export default function Home() {
                     className="file-open"
                     onClick={() => selectFile(name)}
                   >
-                    <FileCode2 size={15} className="python-file-icon" />
+                    <LanguageFileIcon name={name} />
                     <span>{name}</span>
                     {workspace.activeFile === name && (
                       <span className="file-active-dot" />
@@ -1360,7 +1380,7 @@ export default function Home() {
                   aria-selected={workspace.activeFile === name}
                   onClick={() => selectFile(name)}
                 >
-                  <FileCode2 size={15} className="python-file-icon" />
+                  <LanguageFileIcon name={name} />
                   <span>{name}</span>
                 </button>
                 <button
