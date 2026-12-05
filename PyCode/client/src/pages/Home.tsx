@@ -728,7 +728,6 @@ export default function Home() {
           ...current,
           [artifact]: `${C_COMPILER_LABEL} · ${new Date().toLocaleTimeString()}`,
         }));
-        appendOutput(`Built ${artifact} with ${C_COMPILER_LABEL}.`, "system");
         if (!buildOnly) {
           if (result.programOutput)
             appendOutput(result.programOutput, "stdout");

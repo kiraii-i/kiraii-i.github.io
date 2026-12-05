@@ -36,10 +36,13 @@ export async function compileAndRunC(source: string, stdin = ""): Promise<CCompi
   });
   if (!response.ok) throw new Error(`C compiler service returned HTTP ${response.status}.`);
   const result = (await response.json()) as WandboxResponse;
-  const compilerError = [result.compiler_error, result.compiler_message].filter(Boolean).join("\n");
-  const programError = [result.program_error, result.program_message].filter(Boolean).join("\n");
+  // Wandbox mirrors normal stdout in `program_message` for successful runs.
+  // Only the explicit *_error fields are diagnostics; treating *_message as
+  // stderr duplicates output and incorrectly marks a successful run red.
+  const compilerError = result.compiler_error ?? "";
+  const programError = result.program_error ?? "";
   return {
-    ok: result.status === "0" && !compilerError,
+    ok: result.status === "0" && !compilerError && !programError,
     compilerOutput: result.compiler_output ?? "",
     compilerError,
     compilerMessage: result.compiler_message ?? "",
