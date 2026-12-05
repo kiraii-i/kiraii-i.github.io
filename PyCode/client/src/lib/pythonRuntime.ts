@@ -109,7 +109,7 @@ del __pycove_input_json
         if (action === "install") {
           self.postMessage({ type: "package-status", packageName: message.packageName, state: "error", message: text });
         } else {
-          self.postMessage({ type: "error", action: "run", text });
+          self.postMessage({ type: "error", action: "run", text, code: message.code, fileName: message.fileName, cell: message.cell });
         }
       }
     };

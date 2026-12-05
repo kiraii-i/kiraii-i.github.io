@@ -155,6 +155,31 @@ function getPythonInputPrompts(source: string): string[] {
   return prompts;
 }
 
+function formatPythonTraceback(
+  errorText: string,
+  line: number | null,
+  code: string,
+  cell: number,
+) {
+  const cleaned = errorText.trim();
+  const errorMatch = /([A-Za-z_]\w*(?:Error|Exception|Warning)):\s*(.*)$/m.exec(
+    cleaned,
+  );
+  const errorType = errorMatch?.[1] ?? "PythonError";
+  const message = errorMatch?.[2] ?? cleaned.replace(/^.*:\s*/s, "");
+  const lineNumber = line ?? 1;
+  const sourceLine =
+    code.split("\n")[lineNumber - 1]?.trim() || "(source line unavailable)";
+  return [
+    "---------------------------------------------------------------------------",
+    `${errorType}                                 Traceback (most recent call last)`,
+    `Cell In[${cell}], line ${lineNumber}`,
+    `----> ${lineNumber} ${sourceLine}`,
+    "",
+    `${errorType}: ${message}`,
+  ].join("\n");
+}
+
 export default function Home() {
   const [workspace, setWorkspace] = useState(readSavedWorkspace);
   const [projectName, setProjectName] = useState(readSavedProjectName);
@@ -196,6 +221,7 @@ export default function Home() {
   const [historyIndex, setHistoryIndex] = useState(-1);
   const workerRef = useRef<ReturnType<typeof createPythonWorker> | null>(null);
   const outputId = useRef(0);
+  const executionCount = useRef(0);
   const outputRef = useRef<HTMLDivElement>(null);
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const pendingRunRef = useRef<{
@@ -294,6 +320,8 @@ export default function Home() {
         state?: PackageStatus["state"];
         packageName?: string;
         message?: string;
+        code?: string;
+        cell?: number;
       }>,
     ) => {
       const message = event.data;
@@ -318,7 +346,15 @@ export default function Home() {
         const errorText = message.text ?? "Python raised an error.";
         const line = getPythonErrorLine(errorText);
         setErrorLine(line);
-        appendOutput(line ? `Line ${line}: ${errorText}` : errorText, "stderr");
+        appendOutput(
+          formatPythonTraceback(
+            errorText,
+            line,
+            message.code ?? "",
+            message.cell ?? executionCount.current,
+          ),
+          "stderr",
+        );
         setRunState("error");
       }
       if (
@@ -657,6 +693,8 @@ export default function Home() {
         code,
         packages,
         inputValues,
+        fileName: targetFile,
+        cell: ++executionCount.current,
       });
     },
     [ensureWorker, packages],
