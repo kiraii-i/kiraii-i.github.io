@@ -83,7 +83,8 @@ __pycove_builtins.input = __pycove_input
             inputInstalled = true;
           }
           self.postMessage({ type: "status", action: "run", text: "running" });
-          const result = await pyodide.runPythonAsync(message.code);
+          const wrappedCode = "exec(compile(" + JSON.stringify(message.code) + ", " + JSON.stringify(message.fileName || "<workspace>") + ', "exec"))';
+          const result = await pyodide.runPythonAsync(wrappedCode);
           if (result !== undefined && result !== null) {
             const output = String(result);
             if (output && output !== "None") self.postMessage({ type: "result", text: output + "\\n" });

@@ -88,6 +88,9 @@ button:focus-visible, textarea:focus-visible { outline: 1px solid rgba(0, 122, 2
 .add-file-row svg { color: var(--green); }
 .explorer-bottom { margin-top: auto; padding: 15px 12px 15px; border-top: 1px solid var(--border-soft); }
 .starter-caption { display: flex; align-items: center; justify-content: space-between; color: #738093; font: 600 9px var(--font-code); letter-spacing: .7px; }
+.workspace-files-toggle { display: flex; align-items: center; gap: 6px; padding: 0; color: inherit; border: 0; background: transparent; font: inherit; letter-spacing: inherit; cursor: pointer; }
+.workspace-files-toggle:hover { color: var(--text); }
+.workspace-files-toggle .starter-count { margin-left: 2px; }
 .starter-count { color: #697587; font-size: 9px; }
 .starter-note { margin-top: 8px; color: #6e7a8b; font-size: 10px; line-height: 1.5; }
 .runtime-card { margin-top: 14px; padding: 10px 9px; display: flex; align-items: center; gap: 8px; background: #1b222d; border: 1px solid #29313e; border-radius: 6px; }

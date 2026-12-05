@@ -128,7 +128,8 @@ function downloadText(filename: string, text: string) {
 }
 
 function getPythonErrorLine(text: string): number | null {
-  const match = /(?:line|Line)\s+(\d+)/.exec(text);
+  const fileLine = /File\s+["'][^"']+["'],\s*line\s+(\d+)/.exec(text);
+  const match = fileLine ?? /(?:line|Line)\s+(\d+)/.exec(text);
   return match ? Number(match[1]) : null;
 }
 
@@ -193,6 +194,7 @@ export default function Home() {
   >({});
   const [theme, setTheme] = useState<ThemeKey>(readSavedTheme);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [workspaceFilesVisible, setWorkspaceFilesVisible] = useState(true);
   const [terminalVisible, setTerminalVisible] = useState(true);
   const [packageManagerOpen, setPackageManagerOpen] = useState(false);
   const [runState, setRunState] = useState<RunState>("idle");
@@ -1273,7 +1275,7 @@ export default function Home() {
               <Pencil size={12} />
             </button>
           </div>
-          {projectExpanded && (
+          {projectExpanded && workspaceFilesVisible && (
             <div className="file-list">
               {fileNames.map((name) => (
                 <div
@@ -1317,8 +1319,19 @@ export default function Home() {
           )}
           <div className="explorer-bottom">
             <div className="starter-caption">
-              <span>WORKSPACE FILES</span>
-              <span className="starter-count">{fileNames.length}</span>
+              <button
+                className="workspace-files-toggle"
+                onClick={() => setWorkspaceFilesVisible((visible) => !visible)}
+                aria-expanded={workspaceFilesVisible}
+                title={`${workspaceFilesVisible ? "Hide" : "Show"} workspace files`}
+              >
+                <span>WORKSPACE FILES</span>
+                <span className="starter-count">{fileNames.length}</span>
+                <ChevronDown
+                  size={13}
+                  className={workspaceFilesVisible ? "project-chevron-open" : "project-chevron-closed"}
+                />
+              </button>
             </div>
             <div className="starter-note">
               Files auto-save in this browser. Add, edit, download, or remove
