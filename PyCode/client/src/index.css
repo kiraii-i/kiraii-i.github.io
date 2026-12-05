@@ -655,17 +655,17 @@ button:focus-visible, textarea:focus-visible { outline: 1px solid rgba(0, 122, 2
 }
 .ide-shell[data-theme="dark"] .code-textarea { z-index: 2; }
 
-/* DevLab palette: the same semantic syntax colors in both themes. */
+/* Screenshot-matched semantic syntax colors shared by both themes. */
 .ide-shell[data-theme="dark"],
 .ide-shell[data-theme="light"] {
-  --syntax-comment: #7ee787;
-  --syntax-string: #ffd866;
-  --syntax-number: #ff9f43;
-  --syntax-keyword: #ff5c8a;
-  --syntax-name: #62b0ff;
+  --syntax-comment: #a4f4bc;
+  --syntax-string: #f4fca4;
+  --syntax-number: #e4c48c;
+  --syntax-keyword: #bc5c74;
+  --syntax-name: #94dcec;
   --syntax-operator: #d5d9e0;
-  --syntax-function: #c792ea;
-  --syntax-builtin: #36d7b7;
+  --syntax-function: #b464b4;
+  --syntax-builtin: #6bcdb7;
   --file-logo-dot: #ffffff;
 }
 .ide-shell[data-theme] .syntax-comment { color: var(--syntax-comment); }
@@ -676,10 +676,10 @@ button:focus-visible, textarea:focus-visible { outline: 1px solid rgba(0, 122, 2
 .ide-shell[data-theme] .syntax-operator { color: var(--syntax-operator); }
 .ide-shell[data-theme] .syntax-function { color: var(--syntax-function); }
 .ide-shell[data-theme] .syntax-builtin { color: var(--syntax-builtin); }
-.language-file-icon { width: 17px; height: 17px; flex: 0 0 17px; display: block; }
-.python-file-icon { color: #3776ab; filter: drop-shadow(0 0 2px #ffd43b88); }
-.c-file-icon { color: #9bd4ff; filter: drop-shadow(0 0 3px #9bd4ff88); }
+.language-file-icon { width: 17px; height: 17px; flex: 0 0 17px; display: block; object-fit: contain; }
+.python-file-icon { filter: none; }
+.c-file-icon { filter: drop-shadow(0 0 1px #0006); }
 .brand-copy { display: flex; align-items: baseline; gap: 7px; }
 .brand-logo { color: #61afef; font: 700 13px/1 var(--font-code); letter-spacing: -2px; }
 .brand-tagline { color: var(--muted); font: 9px var(--font-code); letter-spacing: .25px; }
-.taskbar-devlab-logo { color: #ffd866; font: 700 10px/1 var(--font-code); letter-spacing: -1px; text-shadow: 0 0 7px #c792ea99; }
+.taskbar-code-icon { color: var(--syntax-string); font: 700 10px/1 var(--font-code); letter-spacing: -1px; }

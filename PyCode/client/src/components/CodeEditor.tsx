@@ -241,7 +241,7 @@ const cBuiltins = [
   "assert",
 ];
 const cTokenPattern =
-  /\/\*[\s\S]*?\*\/|\/\/[^\n]*|#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b\d+(?:\.\d+)?[fLu]*\b|\b[A-Za-z_]\w*\b|(?:\+\+|--|==|!=|<=|>=|&&|\|\||->|<<|>>|[+\-*\/%<>&|^~!?:;,.{}()[\]])/g;
+  /\/\*[\s\S]*?\*\/|\/\/[^\n]*|#\s*[A-Za-z_]\w*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b\d+(?:\.\d+)?[fLu]*\b|\b[A-Za-z_]\w*\b|(?:\+\+|--|==|!=|<=|>=|&&|\|\||->|<<|>>|[+\-*\/%<>&|^~!?:;,.{}()[\]])/g;
 const keywordDescriptions: Record<string, string> = {
   def: "define a function",
   class: "define a class",
@@ -279,22 +279,24 @@ function highlightCLine(line: string): ReactNode[] | string {
     const start = match.index ?? 0;
     if (start > cursor) result.push(line.slice(cursor, start));
     const className =
-      token.startsWith("//") || token.startsWith("/*") || token.startsWith("#")
+      token.startsWith("//") || token.startsWith("/*")
         ? "syntax-comment"
-        : token.startsWith('"') || token.startsWith("'")
-          ? "syntax-string"
-          : /^\d/.test(token)
-            ? "syntax-number"
-            : cKeywords.has(token)
-              ? "syntax-keyword"
-              : cBuiltins.includes(token)
-                ? "syntax-builtin"
-                : /^[A-Za-z_]\w*$/.test(token) &&
-                    /^\s*\(/.test(line.slice(start + token.length))
-                  ? "syntax-function"
-                  : /^[A-Za-z_]\w*$/.test(token)
-                    ? "syntax-name"
-                    : "syntax-operator";
+        : token.startsWith("#")
+          ? "syntax-keyword"
+          : token.startsWith('"') || token.startsWith("'")
+            ? "syntax-string"
+            : /^\d/.test(token)
+              ? "syntax-number"
+              : cKeywords.has(token)
+                ? "syntax-keyword"
+                : cBuiltins.includes(token)
+                  ? "syntax-builtin"
+                  : /^[A-Za-z_]\w*$/.test(token) &&
+                      /^\s*\(/.test(line.slice(start + token.length))
+                    ? "syntax-function"
+                    : /^[A-Za-z_]\w*$/.test(token)
+                      ? "syntax-name"
+                      : "syntax-operator";
     result.push(
       <span className={className} key={`${start}-${token}`}>
         {token}
