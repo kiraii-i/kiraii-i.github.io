@@ -1,4 +1,4 @@
-# PyCove — Python Cloud IDE
+# PyCode — Python Cloud IDE
 
 React / Express / tRPC / Drizzle starter, adapted from the Sandbox web-db-user template.
 

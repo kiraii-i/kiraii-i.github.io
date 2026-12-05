@@ -6,7 +6,7 @@
  * 2) Network requests (fetch + XHR)
  * 3) User interactions (semantic uiEvents: click/type/submit/nav/scroll/etc.)
  *
- * Data is periodically sent to /__manus__/logs
+ * Data is periodically sent to /__runtime__/logs
  * Note: uiEvents are mirrored to sessionEvents for sessionReplay.log
  */
 (function () {
@@ -86,7 +86,7 @@
   // Configuration
   // ==========================================================================
   const CONFIG = {
-    reportEndpoint: "/__manus__/logs",
+    reportEndpoint: "/__runtime__/logs",
     bufferSize: {
       console: 500,
       network: 200,
@@ -540,7 +540,7 @@
     var method = init.method || (input && input.method) || "GET";
 
     // Don't intercept internal requests
-    if (url.indexOf("/__manus__/") === 0) {
+    if (url.indexOf("/__runtime__/") === 0) {
       return originalFetch(input, init);
     }
 
@@ -690,7 +690,7 @@
     if (
       xhr._manusData &&
       xhr._manusData.url &&
-      xhr._manusData.url.indexOf("/__manus__/") !== 0
+      xhr._manusData.url.indexOf("/__runtime__/") !== 0
     ) {
       xhr._manusData.startTime = Date.now();
       xhr._manusData.requestBody = body ? sanitizeValue(tryParseJson(body)) : null;
@@ -885,7 +885,7 @@
   try {
     installUiEventListeners();
   } catch (e) {
-    console.warn("[Manus] Failed to install UI listeners:", e);
+    console.warn("[Runtime] Failed to install UI listeners:", e);
   }
 
   // Mark as initialized
@@ -895,5 +895,5 @@
     forceReport: reportLogs,
   };
 
-  console.debug("[Manus] Debug collector initialized (no rrweb, UI events only)");
+  console.debug("[Runtime] Debug collector initialized (no rrweb, UI events only)");
 })();

@@ -206,8 +206,8 @@ button:focus-visible, textarea:focus-visible { outline: 1px solid rgba(0, 122, 2
 }
 
 
-/* VS Code-inspired Dark and Light palettes */
-.ide-shell[data-theme="vscode-dark"] { --bg:#1e1e1e; --panel:#1e1e1e; --panel-soft:#2d2d2d; --panel-raised:#3e3e42; --panel-activity:#181818; --panel-explorer:#252526; --border:#333333; --border-soft:#2a2a2a; --text:#d4d4d4; --muted:#a6a6a6; --faint:#858585; --green:#007acc; --green-dim:#264f78; --blue:#9cdcfe; --accent-strong:#007acc; --statusbar:#007acc; --status-text:#ffffff; --syntax-comment:#6a9955; --syntax-string:#ce9178; --syntax-number:#b5cea8; --syntax-keyword:#c586c0; --syntax-name:#9cdcfe; --syntax-operator:#d4d4d4; --syntax-function:#dcdcaa; --syntax-builtin:#4ec9b0; --selection:#264f78; --error:#f14c4c; --result:#dcdcaa; }
+/* Dark and Light palettes */
+.ide-shell[data-theme="dark"] { --bg:#1e1e1e; --panel:#181818; --panel-soft:#252526; --panel-raised:#333333; --panel-activity:#181818; --panel-explorer:#181818; --border:#333333; --border-soft:#252526; --text:#d4d4d4; --muted:#a6a6a6; --faint:#858585; --green:#007acc; --green-dim:#264f78; --blue:#9cdcfe; --accent-strong:#007acc; --statusbar:#007acc; --status-text:#ffffff; --syntax-comment:#6a9955; --syntax-string:#ce9178; --syntax-number:#b5cea8; --syntax-keyword:#c586c0; --syntax-name:#9cdcfe; --syntax-operator:#d4d4d4; --syntax-function:#dcdcaa; --syntax-builtin:#4ec9b0; --selection:#264f78; --error:#f14c4c; --result:#dcdcaa; }
 .ide-shell[data-theme="light"] { --bg:#ffffff; --panel:#f3f3f3; --panel-soft:#f7f7f7; --panel-raised:#e8e8e8; --panel-activity:#e8e8e8; --panel-explorer:#f3f3f3; --border:#e5e5e5; --border-soft:#ebebeb; --text:#333333; --muted:#616161; --faint:#858585; --green:#007acc; --green-dim:#dbeeff; --blue:#0451a5; --accent-strong:#007acc; --statusbar:#007acc; --status-text:#ffffff; --syntax-comment:#008000; --syntax-string:#a31515; --syntax-number:#098658; --syntax-keyword:#af00db; --syntax-name:#001080; --syntax-operator:#333333; --syntax-function:#795e26; --syntax-builtin:#267f99; --selection:#add6ff; --error:#a31515; --result:#098658; }
 
 .ide-shell[data-theme] .topbar,

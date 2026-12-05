@@ -31,20 +31,18 @@ type WorkspaceFiles = Record<string, string>;
 type OutputKind = "command" | "stdout" | "stderr" | "result" | "system";
 type OutputLine = { id: number; text: string; kind: OutputKind };
 type RunState = "idle" | "loading" | "running" | "done" | "error";
-type ThemeKey = "vscode-dark" | "light";
+type ThemeKey = "dark" | "light";
 
-const STORAGE_KEY = "pycove.workspace.v1";
-const PACKAGES_KEY = "pycove.packages.v1";
-const THEME_KEY = "pycove.theme.v1";
-const PROJECT_NAME_KEY = "pycove.project-name.v1";
+const STORAGE_KEY = "pycode.workspace.v2";
+const PACKAGES_KEY = "pycode.packages.v2";
+const THEME_KEY = "pycode.theme.v2";
+const PROJECT_NAME_KEY = "pycode.project-name.v2";
 const themes: { id: ThemeKey; label: string }[] = [
-  { id: "vscode-dark", label: "VS Code Dark" },
+  { id: "dark", label: "Dark" },
   { id: "light", label: "Light" },
 ];
 const starterFiles: WorkspaceFiles = {
-  "main.py": `# Welcome to PyCove\n# A little Python, running right here in your browser.\n\ndef greet(name: str) -> str:\n    return f"Hello, {name}!"\n\ndef main() -> None:\n    friends = ["Ada", "Grace", "Katherine"]\n    for friend in friends:\n        print(greet(friend))\n\nif __name__ == "__main__":\n    main()\n`,
-  "fibonacci.py": `# The Fibonacci sequence, one generator at a time\n\ndef fibonacci(count: int):\n    a, b = 0, 1\n    for _ in range(count):\n        yield a\n        a, b = b, a + b\n\nsequence = list(fibonacci(12))\nprint(" → ".join(map(str, sequence)))\nprint(f"\\nFound {len(sequence)} numbers.")\n`,
-  "word_count.py": `from collections import Counter\n\npoem = \"\"\"\nCode is a craft and thought made clear,\nA tiny step, a bright idea.\nRun it once and watch it grow,\nOne good line at a time.\n\"\"\"\n\nwords = [word.strip(\",.!?\\n\").lower() for word in poem.split()]\ncounts = Counter(words)\nfor word, count in counts.most_common(6):\n    print(f\"{word:>8}  {'▰' * count}  {count}\")\n`,
+  "main.py": `print("Hello World")\n`,
 };
 
 function readSavedWorkspace(): { files: WorkspaceFiles; activeFile: string } {
@@ -75,16 +73,16 @@ function readSavedTheme(): ThemeKey {
     const saved = window.localStorage.getItem(THEME_KEY) as ThemeKey | null;
     if (saved && themes.some((theme) => theme.id === saved)) return saved;
   } catch { /* Use the selected project default. */ }
-  return "vscode-dark";
+  return "dark";
 }
 
 function readSavedProjectName(): string {
-  if (typeof window === "undefined") return "My First Project";
+  if (typeof window === "undefined") return "Project";
   try {
     const saved = window.localStorage.getItem(PROJECT_NAME_KEY)?.trim();
     if (saved) return saved;
   } catch { /* Use the default project label. */ }
-  return "My First Project";
+  return "Project";
 }
 
 function downloadText(filename: string, text: string) {
@@ -443,7 +441,7 @@ export default function Home() {
       return;
     }
     if (commandName === "help") {
-      appendOutput("PyCove uses a browser-backed Python runtime, not a full OS shell. Simple input() calls collect values in browser prompts before execution, not interactively in the terminal. Commands: run [file.py] · python [file.py] · pip install <package> · pip uninstall <package> · pip list · ls · pwd · cat <file.py> · echo <text> · clear · help", "stdout");
+      appendOutput("PyCode uses a browser-backed Python runtime, not a full OS shell. Simple input() calls collect values in browser prompts before execution, not interactively in the terminal. Commands: run [file.py] · python [file.py] · pip install <package> · pip uninstall <package> · pip list · ls · pwd · cat <file.py> · echo <text> · clear · help", "stdout");
       return;
     }
     appendOutput(`Command not found: ${parts[0]}. Type help to see commands available in this browser terminal.`, "stderr");
@@ -476,14 +474,14 @@ export default function Home() {
 
   const handleClear = () => setConsoleLines([]);
   const hasProblems = consoleLines.some((line) => line.kind === "stderr");
-  const activeThemeLabel = themes.find((item) => item.id === theme)?.label ?? "VS Code Dark";
+  const activeThemeLabel = themes.find((item) => item.id === theme)?.label ?? "Dark";
   const isRunning = runState === "loading" || runState === "running";
 
   return (
     <div className="ide-shell" data-theme={theme}>
       <header className="topbar">
         <button className="brand" onClick={() => setSidebarOpen((open) => !open)} aria-label="Toggle Explorer">
-          <span className="brand-mark"><Code2 size={17} strokeWidth={2.5} /></span><span className="brand-name">pycove</span>
+          <span className="brand-mark"><Code2 size={17} strokeWidth={2.5} /></span><span className="brand-name">pycode</span>
         </button>
         <div className="topbar-divider" />
         <div className="project-crumb" title="Double-click to rename project" onDoubleClick={renameProject}><FolderOpen size={15} /><span>{projectName}</span><ChevronDown size={13} /></div>
