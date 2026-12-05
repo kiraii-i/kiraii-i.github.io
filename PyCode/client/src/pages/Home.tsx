@@ -30,7 +30,7 @@ import {
   useState,
   type ChangeEvent,
 } from "react";
-import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { strToU8, zipSync } from "fflate";
 import CodeEditor from "@/components/CodeEditor";
 import PackageManager from "@/components/PackageManager";
 import { createPythonWorker, type PackageStatus } from "@/lib/pythonRuntime";
@@ -267,46 +267,39 @@ export default function Home() {
     URL.revokeObjectURL(link.href);
   };
 
-  const handleProjectUpload = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+  const handleSourceFilesOpen = async (
+    event: ChangeEvent<HTMLInputElement>,
+  ) => {
+    const files = Array.from(event.target.files ?? []).filter((file) =>
+      /\.(py|c)$/i.test(file.name),
+    );
     event.target.value = "";
-    if (!file) return;
+    if (!files.length) return;
     try {
-      const files = unzipSync(new Uint8Array(await file.arrayBuffer()));
-      const imported: WorkspaceFiles = {};
-      let importedProjectName = file.name.replace(/\.zip$/i, "").trim();
-      for (const [path, bytes] of Object.entries(files)) {
-        if (path.endsWith("/") || path.includes("..")) continue;
-        if (path === "project.json") {
-          try {
-            importedProjectName =
-              JSON.parse(strFromU8(bytes)).name || importedProjectName;
-          } catch {
-            /* optional metadata */
-          }
-          continue;
-        }
-        if (
-          !path.toLowerCase().endsWith(".py") &&
-          !path.toLowerCase().endsWith(".c")
-        )
-          continue;
-        const name = path.split("/").pop()?.trim();
-        if (name) imported[name] = strFromU8(bytes);
-      }
-      if (!Object.keys(imported).length)
-        throw new Error("The ZIP file does not contain .py or .c files.");
-      const activeFile = Object.keys(imported)[0];
-      setWorkspace({ files: imported, activeFile });
-      setOpenFiles(Object.keys(imported));
-      setProjectName(importedProjectName || "Project");
+      const importedEntries = await Promise.all(
+        files.map(async (file) => [file.name, await file.text()] as const),
+      );
+      const imported = Object.fromEntries(importedEntries) as WorkspaceFiles;
+      const activeFile = files[0].name;
+      setWorkspace((current) => ({
+        files: { ...current.files, ...imported },
+        activeFile,
+      }));
+      setOpenFiles((current) => [
+        ...current,
+        ...files
+          .map((file) => file.name)
+          .filter((name) => !current.includes(name)),
+      ]);
       setConsoleLines([]);
-      setSaveLabel("Project imported");
+      setSaveLabel(
+        `${files.length} source file${files.length === 1 ? "" : "s"} opened`,
+      );
     } catch (error) {
       window.alert(
         error instanceof Error
           ? error.message
-          : "Could not open this ZIP project.",
+          : "Could not open the selected source files.",
       );
     }
   };
@@ -1119,7 +1112,7 @@ export default function Home() {
         </button>
         <button
           className="top-icon-button"
-          title="Open a project ZIP"
+          title="Open .py or .c files"
           onClick={() => uploadInputRef.current?.click()}
         >
           <FolderOpen size={16} />
@@ -1128,25 +1121,11 @@ export default function Home() {
         <input
           ref={uploadInputRef}
           type="file"
-          accept=".zip,application/zip"
-          onChange={handleProjectUpload}
+          accept=".py,.c,text/x-python,text/x-c"
+          multiple
+          onChange={handleSourceFilesOpen}
           hidden
         />
-        <button
-          className="top-icon-button"
-          title="Python packages"
-          onClick={() => setPackageManagerOpen(true)}
-        >
-          <Package size={16} />
-        </button>
-        <button
-          className="top-icon-button terminal-toggle"
-          title={`${terminalVisible ? "Hide" : "Show"} terminal · Ctrl+~`}
-          onClick={() => setTerminalVisible((visible) => !visible)}
-        >
-          <TerminalSquare size={16} />
-          <span>Terminal</span>
-        </button>
         <label className="theme-picker" title={`Theme: ${activeThemeLabel}`}>
           <Palette size={15} />
           <select
@@ -1167,33 +1146,6 @@ export default function Home() {
           onClick={resetWorkspace}
         >
           <Settings2 size={16} />
-        </button>
-        <div className="topbar-divider topbar-divider-small" />
-        <button
-          className={`run-button ${isRunning ? "is-running" : ""}`}
-          onClick={isRunning ? stopRun : () => runCode()}
-          disabled={!isRunning && packageBusy}
-          title={
-            packageBusy
-              ? "Wait for package installation to finish"
-              : `Run ${workspace.activeFile.endsWith(".c") ? "C" : "Python"} · Ctrl+←`
-          }
-        >
-          {isRunning ? (
-            <Square size={13} fill="currentColor" />
-          ) : (
-            <Play size={14} fill="currentColor" />
-          )}
-          <span>
-            {runState === "loading"
-              ? "Building…"
-              : runState === "running"
-                ? "Stop"
-                : packageBusy
-                  ? "Installing…"
-                  : "Run"}
-          </span>
-          <kbd>Ctrl+←</kbd>
         </button>
       </header>
 
@@ -1329,57 +1281,65 @@ export default function Home() {
                 <span className="starter-count">{fileNames.length}</span>
                 <ChevronDown
                   size={13}
-                  className={workspaceFilesVisible ? "project-chevron-open" : "project-chevron-closed"}
+                  className={
+                    workspaceFilesVisible
+                      ? "project-chevron-open"
+                      : "project-chevron-closed"
+                  }
                 />
               </button>
             </div>
-            <div className="starter-note">
-              Files auto-save in this browser. Add, edit, download, or remove
-              them as you work.
-            </div>
-            <button
-              className="package-shortcut-card"
-              onClick={() => setPackageManagerOpen(true)}
-            >
-              <span className="runtime-card-icon">
-                <Package size={15} />
-              </span>
-              <span className="runtime-copy">
-                <strong>Python packages</strong>
-                <span>
-                  {packages.length
-                    ? `${packages.length} added · click to manage`
-                    : "Add compatible packages"}
-                </span>
-              </span>
-              <ChevronDown size={13} />
-            </button>
-            <div className="runtime-card">
-              <div className="runtime-card-icon">
-                <Zap size={15} />
-              </div>
-              <div className="runtime-copy">
-                <strong>Python + C runtimes</strong>
-                <span>
-                  {runtimeReady
-                    ? "Python 3.12 ready · C GCC on demand"
-                    : "Python WebAssembly · C compiler on demand"}
-                </span>
-              </div>
-              <span
-                className={`runtime-status ${runtimeReady ? "runtime-status-ready" : ""}`}
-              />
-            </div>
-            {Object.keys(compiledArtifacts).length > 0 && (
-              <div className="runtime-card">
-                <div className="runtime-card-icon">
-                  <Check size={15} />
+            {workspaceFilesVisible && (
+              <>
+                <div className="starter-note">
+                  Files auto-save in this browser. Add, edit, download, or
+                  remove them as you work.
                 </div>
-                <div className="runtime-copy">
-                  <strong>Compiled files</strong>
-                  <span>{Object.keys(compiledArtifacts).join(", ")}</span>
+                <button
+                  className="package-shortcut-card"
+                  onClick={() => setPackageManagerOpen(true)}
+                >
+                  <span className="runtime-card-icon">
+                    <Package size={15} />
+                  </span>
+                  <span className="runtime-copy">
+                    <strong>Python packages</strong>
+                    <span>
+                      {packages.length
+                        ? `${packages.length} added · click to manage`
+                        : "Add compatible packages"}
+                    </span>
+                  </span>
+                  <ChevronDown size={13} />
+                </button>
+                <div className="runtime-card">
+                  <div className="runtime-card-icon">
+                    <Zap size={15} />
+                  </div>
+                  <div className="runtime-copy">
+                    <strong>Python + C runtimes</strong>
+                    <span>
+                      {runtimeReady
+                        ? "Python 3.12 ready · C GCC on demand"
+                        : "Python WebAssembly · C compiler on demand"}
+                    </span>
+                  </div>
+                  <span
+                    className={`runtime-status ${runtimeReady ? "runtime-status-ready" : ""}`}
+                  />
                 </div>
-              </div>
+                {Object.keys(compiledArtifacts).length > 0 && (
+                  <div className="runtime-card">
+                    <div className="runtime-card-icon">
+                      <Check size={15} />
+                    </div>
+                    <div className="runtime-copy">
+                      <strong>Compiled files</strong>
+                      <span>{Object.keys(compiledArtifacts).join(", ")}</span>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </aside>
