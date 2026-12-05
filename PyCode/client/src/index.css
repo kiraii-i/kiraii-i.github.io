@@ -482,3 +482,19 @@ button:focus-visible, textarea:focus-visible { outline: 1px solid rgba(0, 122, 2
 .ide-shell[data-theme] .completion-kind-built-in { color:var(--syntax-builtin); }
 .ide-shell[data-theme] .completion-kind-function,
 .ide-shell[data-theme] .completion-kind-method { color:var(--syntax-function); }
+
+/* Project archive, search/replace, and interactive Python input controls */
+.top-action-label { font-size: 10px; font-weight: 700; letter-spacing: .03em; margin-left: 3px; }
+.search-panel { position: absolute; z-index: 8; top: 10px; right: 18px; width: min(430px, calc(100% - 36px)); padding: 8px; border: 1px solid var(--border-strong, #334155); border-radius: 7px; background: var(--panel, #20242b); box-shadow: 0 10px 28px rgba(0,0,0,.35); }
+.search-row { display: flex; align-items: center; gap: 6px; min-height: 30px; }
+.search-row + .search-row { margin-top: 5px; }
+.search-row input { min-width: 0; flex: 1; border: 0; outline: 0; color: var(--text, #d8dee9); background: transparent; font: inherit; }
+.search-row button { border: 1px solid transparent; border-radius: 4px; padding: 3px 7px; color: var(--muted, #9aa5b5); background: transparent; cursor: pointer; font-size: 11px; }
+.search-row button:hover:not(:disabled) { color: var(--text, #fff); background: var(--hover, #2b3340); }
+.search-row button:disabled { opacity: .4; cursor: default; }
+.search-count { min-width: 42px; color: var(--muted, #9aa5b5); font-size: 11px; text-align: right; }
+.replace-glyph { width: 15px; color: var(--muted, #9aa5b5); text-align: center; }
+.editor-region { position: relative; }
+.terminal-input-row { display: flex; align-items: center; gap: 9px; padding: 8px 12px; border-bottom: 1px solid var(--border, #29313d); background: var(--panel, #20242b); }
+.terminal-input-label { color: #7dd3fc; font-size: 12px; white-space: nowrap; }
+.terminal-input-row input { min-width: 0; flex: 1; border: 0; outline: 0; color: var(--text, #d8dee9); background: transparent; font: inherit; }

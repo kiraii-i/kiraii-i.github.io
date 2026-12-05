@@ -22,7 +22,8 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import CodeEditor from "@/components/CodeEditor";
 import PackageManager from "@/components/PackageManager";
 import { createPythonWorker, type PackageStatus } from "@/lib/pythonRuntime";
@@ -30,7 +31,7 @@ import { createPythonWorker, type PackageStatus } from "@/lib/pythonRuntime";
 type WorkspaceFiles = Record<string, string>;
 type OutputKind = "command" | "stdout" | "stderr" | "result" | "system";
 type OutputLine = { id: number; text: string; kind: OutputKind };
-type RunState = "idle" | "loading" | "running" | "done" | "error";
+type RunState = "idle" | "loading" | "running" | "waiting-input" | "done" | "error";
 type ThemeKey = "dark" | "light";
 
 const STORAGE_KEY = "pycode.workspace.v2";
@@ -95,6 +96,11 @@ function downloadText(filename: string, text: string) {
   URL.revokeObjectURL(url);
 }
 
+function getPythonErrorLine(text: string): number | null {
+  const match = /(?:line|Line)\s+(\d+)/.exec(text);
+  return match ? Number(match[1]) : null;
+}
+
 function getPythonInputPrompts(source: string): string[] {
   const codeOnly = source.replace(
     /#[^\n]*|(?:[rRuUfFbB]{0,2})?"""[\s\S]*?"""|(?:[rRuUfFbB]{0,2})?'''[\s\S]*?'''|(?:[rRuUfFbB]{0,2})?"(?:\\.|[^"\\])*"|(?:[rRuUfFbB]{0,2})?'(?:\\.|[^'\\])*'/g,
@@ -123,6 +129,14 @@ export default function Home() {
   const [terminalVisible, setTerminalVisible] = useState(true);
   const [packageManagerOpen, setPackageManagerOpen] = useState(false);
   const [runState, setRunState] = useState<RunState>("idle");
+  const [errorLine, setErrorLine] = useState<number | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [replaceQuery, setReplaceQuery] = useState("");
+  const [searchIndex, setSearchIndex] = useState(0);
+  const [pendingInputPrompts, setPendingInputPrompts] = useState<string[] | null>(null);
+  const [pendingInputIndex, setPendingInputIndex] = useState(0);
+  const [pendingInputValue, setPendingInputValue] = useState("");
   const [cursorPosition, setCursorPosition] = useState({ line: 1, column: 1 });
   const [runtimeReady, setRuntimeReady] = useState(false);
   const [consoleLines, setConsoleLines] = useState<OutputLine[]>([]);
@@ -134,6 +148,9 @@ export default function Home() {
   const workerRef = useRef<ReturnType<typeof createPythonWorker> | null>(null);
   const outputId = useRef(0);
   const outputRef = useRef<HTMLDivElement>(null);
+  const uploadInputRef = useRef<HTMLInputElement>(null);
+  const pendingRunRef = useRef<{ code: string; targetFile: string; source: "toolbar" | "terminal"; prompts: string[] } | null>(null);
+  const pendingInputValuesRef = useRef<string[]>([]);
   const activeCode = workspace.files[workspace.activeFile] ?? "";
   const fileNames = useMemo(() => Object.keys(workspace.files).sort((a, b) => a.localeCompare(b)), [workspace.files]);
   const packageBusy = Object.values(packageStatuses).some((status) => status.state === "installing");
@@ -142,6 +159,48 @@ export default function Home() {
     if (!text) return;
     setConsoleLines((current) => [...current, { id: ++outputId.current, text, kind }]);
   }, []);
+
+  const downloadProject = () => {
+    const archiveFiles: Record<string, Uint8Array> = {};
+    for (const [name, code] of Object.entries(workspace.files)) archiveFiles[name] = strToU8(code);
+    archiveFiles["project.json"] = strToU8(JSON.stringify({ name: projectName }, null, 2));
+    const archive = zipSync(archiveFiles, { level: 6 });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([archive], { type: "application/zip" }));
+    link.download = `${projectName.trim().replace(/[^a-zA-Z0-9_-]+/g, "-") || "project"}.zip`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  };
+
+  const handleProjectUpload = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      const files = unzipSync(new Uint8Array(await file.arrayBuffer()));
+      const imported: WorkspaceFiles = {};
+      let importedProjectName = file.name.replace(/\.zip$/i, "").trim();
+      for (const [path, bytes] of Object.entries(files)) {
+        if (path.endsWith("/") || path.includes("..")) continue;
+        if (path === "project.json") {
+          try { importedProjectName = JSON.parse(strFromU8(bytes)).name || importedProjectName; } catch { /* optional metadata */ }
+          continue;
+        }
+        if (!path.toLowerCase().endsWith(".py")) continue;
+        const name = path.split("/").pop()?.trim();
+        if (name) imported[name] = strFromU8(bytes);
+      }
+      if (!Object.keys(imported).length) throw new Error("The ZIP file does not contain Python files.");
+      const activeFile = Object.keys(imported)[0];
+      setWorkspace({ files: imported, activeFile });
+      setOpenFiles(Object.keys(imported));
+      setProjectName(importedProjectName || "Project");
+      setConsoleLines([]);
+      setSaveLabel("Project imported");
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "Could not open this ZIP project.");
+    }
+  };
 
   const ensureWorker = useCallback(() => {
     if (workerRef.current) return workerRef.current;
@@ -156,7 +215,10 @@ export default function Home() {
       if (message.type === "result") appendOutput(message.text ?? "", "result");
       if (message.type === "done") setRunState("done");
       if (message.type === "error") {
-        appendOutput(message.text ?? "Python raised an error.", "stderr");
+        const errorText = message.text ?? "Python raised an error.";
+        const line = getPythonErrorLine(errorText);
+        setErrorLine(line);
+        appendOutput(line ? `Line ${line}: ${errorText}` : errorText, "stderr");
         setRunState("error");
       }
       if (message.type === "package-status" && message.packageName && message.state) {
@@ -212,6 +274,51 @@ export default function Home() {
     setSaveLabel("Saving…");
     setWorkspace((current) => ({ ...current, files: { ...current.files, [current.activeFile]: code } }));
   }, []);
+
+  const searchMatches = useMemo(() => {
+    if (!searchQuery) return [] as number[];
+    const matches: number[] = [];
+    let cursor = 0;
+    while (cursor < activeCode.length) {
+      const found = activeCode.indexOf(searchQuery, cursor);
+      if (found === -1) break;
+      matches.push(found);
+      cursor = found + Math.max(1, searchQuery.length);
+    }
+    return matches;
+  }, [activeCode, searchQuery]);
+
+  const focusSearchMatch = (index: number) => {
+    const start = searchMatches[index];
+    if (start === undefined) return;
+    const textarea = document.querySelector<HTMLTextAreaElement>(".code-textarea");
+    textarea?.focus();
+    textarea?.setSelectionRange(start, start + searchQuery.length);
+    setSearchIndex(index);
+  };
+
+  const findNext = (direction = 1) => {
+    if (!searchMatches.length) return;
+    const next = (searchIndex + direction + searchMatches.length) % searchMatches.length;
+    focusSearchMatch(next);
+  };
+
+  const replaceCurrent = () => {
+    const textarea = document.querySelector<HTMLTextAreaElement>(".code-textarea");
+    if (!textarea || !searchQuery) return;
+    const selected = activeCode.slice(textarea.selectionStart, textarea.selectionEnd);
+    if (selected !== searchQuery) { findNext(); return; }
+    const start = textarea.selectionStart;
+    const nextCode = `${activeCode.slice(0, start)}${replaceQuery}${activeCode.slice(start + searchQuery.length)}`;
+    updateCode(nextCode);
+    requestAnimationFrame(() => focusSearchMatch(Math.min(searchIndex, Math.max(0, searchMatches.length - 1))));
+  };
+
+  const replaceAll = () => {
+    if (!searchQuery || !searchMatches.length) return;
+    updateCode(activeCode.split(searchQuery).join(replaceQuery));
+    setSearchIndex(0);
+  };
 
   const selectFile = (name: string) => {
     setOpenFiles((current) => current.includes(name) ? current : [...current, name]);
@@ -304,6 +411,10 @@ export default function Home() {
   };
 
   const stopRun = () => {
+    pendingRunRef.current = null;
+    pendingInputValuesRef.current = [];
+    setPendingInputPrompts(null);
+    setPendingInputValue("");
     workerRef.current?.dispose();
     workerRef.current = null;
     setRunState("idle");
@@ -311,35 +422,59 @@ export default function Home() {
     appendOutput("Execution stopped.", "system");
   };
 
+  const executeCode = useCallback((code: string, targetFile: string, inputValues: string[], source: "toolbar" | "terminal") => {
+    setErrorLine(null);
+    if (source === "toolbar") setConsoleLines([{ id: ++outputId.current, text: `python ${targetFile}`, kind: "command" }]);
+    setActivePanel("terminal");
+    setTerminalVisible(true);
+    setRunState("loading");
+    ensureWorker().worker.postMessage({ type: "run", code, packages, inputValues });
+  }, [ensureWorker, packages]);
+
   const runCode = useCallback((source: "toolbar" | "terminal" = "toolbar", targetFile = workspace.activeFile) => {
-    if (runState === "loading" || runState === "running" || packageBusy) return;
+    if (runState === "loading" || runState === "running" || runState === "waiting-input" || packageBusy) return;
     const code = workspace.files[targetFile];
     if (!targetFile || code === undefined) {
       appendOutput(targetFile ? `No such Python file: ${targetFile}` : "Open a Python file first.", "stderr");
       return;
     }
     const inputPrompts = getPythonInputPrompts(code);
-    const inputValues: string[] = [];
     if (inputPrompts.length) {
+      pendingRunRef.current = { code, targetFile, source, prompts: inputPrompts };
+      pendingInputValuesRef.current = [];
+      setPendingInputPrompts(inputPrompts);
+      setPendingInputIndex(0);
+      setPendingInputValue("");
       setActivePanel("terminal");
       setTerminalVisible(true);
+      setRunState("waiting-input");
+      if (source === "toolbar") setConsoleLines([{ id: ++outputId.current, text: `python ${targetFile}`, kind: "command" }]);
+      return;
     }
-    for (const [index, prompt] of inputPrompts.entries()) {
-      const value = window.prompt(prompt || `Python input ${index + 1}`, "");
-      if (value === null) {
-        setActivePanel("terminal");
-        setTerminalVisible(true);
-        appendOutput("Run cancelled because a required input value was not provided.", "system");
-        return;
-      }
-      inputValues.push(value);
+    executeCode(code, targetFile, [], source);
+  }, [appendOutput, executeCode, packageBusy, runState, workspace.activeFile, workspace.files]);
+
+  const submitPythonInput = () => {
+    if (!pendingInputPrompts) return;
+    const prompt = pendingInputPrompts[pendingInputIndex] ?? "Input";
+    const value = pendingInputValue;
+    pendingInputValuesRef.current.push(value);
+    appendOutput(`${prompt} ${value}`, "command");
+    const nextIndex = pendingInputIndex + 1;
+    if (nextIndex < pendingInputPrompts.length) {
+      setPendingInputIndex(nextIndex);
+      setPendingInputValue("");
+      return;
     }
-    if (source === "toolbar") setConsoleLines([{ id: ++outputId.current, text: `python ${targetFile}`, kind: "command" }]);
-    setActivePanel("terminal");
-    setTerminalVisible(true);
-    setRunState("loading");
-    ensureWorker().worker.postMessage({ type: "run", code, packages, inputValues });
-  }, [appendOutput, ensureWorker, packageBusy, packages, runState, workspace.activeFile, workspace.files]);
+    const pending = pendingRunRef.current;
+    const values = pendingInputValuesRef.current;
+    pendingRunRef.current = null;
+    pendingInputValuesRef.current = [];
+    setPendingInputPrompts(null);
+    setPendingInputValue("");
+    if (pending) executeCode(pending.code, pending.targetFile, values, pending.source);
+  };
+
 
   const installPackage = (packageName: string) => {
     if (packageBusy || runState === "loading" || runState === "running") return;
@@ -441,7 +576,7 @@ export default function Home() {
       return;
     }
     if (commandName === "help") {
-      appendOutput("PyCode uses a browser-backed Python runtime, not a full OS shell. Simple input() calls collect values in browser prompts before execution, not interactively in the terminal. Commands: run [file.py] · python [file.py] · pip install <package> · pip uninstall <package> · pip list · ls · pwd · cat <file.py> · echo <text> · clear · help", "stdout");
+      appendOutput("PyCode uses a browser-backed Python runtime, not a full OS shell. input() values are collected in the Terminal before execution. Commands: run [file.py] · python [file.py] · pip install <package> · pip uninstall <package> · pip list · ls · pwd · cat <file.py> · echo <text> · clear · help", "stdout");
       return;
     }
     appendOutput(`Command not found: ${parts[0]}. Type help to see commands available in this browser terminal.`, "stderr");
@@ -457,6 +592,16 @@ export default function Home() {
           setSaveLabel("Saved in this browser");
         } catch { setSaveLabel("Storage unavailable"); }
       }
+      if (modifier && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        setSearchOpen(true);
+        requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".search-input")?.focus());
+      }
+      if (modifier && event.key.toLowerCase() === "h") {
+        event.preventDefault();
+        setSearchOpen(true);
+        requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".replace-input")?.focus());
+      }
       if (modifier && event.key === "ArrowLeft" && !(event.target instanceof HTMLElement && event.target.closest(".package-modal"))) {
         event.preventDefault();
         if (runState === "loading" || runState === "running") stopRun();
@@ -467,15 +612,17 @@ export default function Home() {
         setTerminalVisible((visible) => !visible);
       }
       if (event.key === "Escape" && packageManagerOpen) setPackageManagerOpen(false);
+      if (event.key === "Escape" && searchOpen) setSearchOpen(false);
     };
     window.addEventListener("keydown", handleShortcuts);
     return () => window.removeEventListener("keydown", handleShortcuts);
-  }, [packageManagerOpen, runCode, runState, stopRun, workspace]);
+  }, [packageManagerOpen, runCode, runState, searchOpen, stopRun, workspace]);
 
   const handleClear = () => setConsoleLines([]);
   const hasProblems = consoleLines.some((line) => line.kind === "stderr");
   const activeThemeLabel = themes.find((item) => item.id === theme)?.label ?? "Dark";
-  const isRunning = runState === "loading" || runState === "running";
+  const isRunning = runState === "loading" || runState === "running" || runState === "waiting-input";
+  const errorSummary = errorLine ? `Python error on line ${errorLine}` : "Runtime error details are shown in Terminal.";
 
   return (
     <div className="ide-shell" data-theme={theme}>
@@ -487,7 +634,9 @@ export default function Home() {
         <div className="project-crumb" title="Double-click to rename project" onDoubleClick={renameProject}><FolderOpen size={15} /><span>{projectName}</span><ChevronDown size={13} /></div>
         <div className="topbar-spacer" />
         <div className="save-indicator"><span className="save-dot" />{saveLabel}</div>
-        <button className="top-icon-button" title="Download current file" onClick={() => downloadText(workspace.activeFile, activeCode)}><Download size={16} /></button>
+        <button className="top-icon-button" title="Download project ZIP" onClick={downloadProject}><Download size={16} /><span className="top-action-label">ZIP</span></button>
+        <button className="top-icon-button" title="Open a project ZIP" onClick={() => uploadInputRef.current?.click()}><FolderOpen size={16} /><span className="top-action-label">Open</span></button>
+        <input ref={uploadInputRef} type="file" accept=".zip,application/zip" onChange={handleProjectUpload} hidden />
         <button className="top-icon-button" title="Python packages" onClick={() => setPackageManagerOpen(true)}><Package size={16} /></button>
         <button className="top-icon-button terminal-toggle" title={`${terminalVisible ? "Hide" : "Show"} terminal · Ctrl+~`} onClick={() => setTerminalVisible((visible) => !visible)}><TerminalSquare size={16} /><span>Terminal</span></button>
         <label className="theme-picker" title={`Theme: ${activeThemeLabel}`}><Palette size={15} /><select aria-label="Choose theme" value={theme} onChange={(event) => setTheme(event.target.value as ThemeKey)}>{themes.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
@@ -543,6 +692,10 @@ export default function Home() {
           </div>
 
           <section className="editor-region" aria-label="Python code editor">
+            {searchOpen && <div className="search-panel">
+              <div className="search-row"><Search size={15} /><input className="search-input" value={searchQuery} onChange={(event) => { setSearchQuery(event.target.value); setSearchIndex(0); }} placeholder="Find in file" autoComplete="off" /><span className="search-count">{searchQuery ? `${searchMatches.length ? searchIndex + 1 : 0}/${searchMatches.length}` : ""}</span><button onClick={() => findNext(-1)} disabled={!searchMatches.length} title="Previous match">↑</button><button onClick={() => findNext()} disabled={!searchMatches.length} title="Next match">↓</button></div>
+              <div className="search-row replace-row"><span className="replace-glyph">↳</span><input className="replace-input" value={replaceQuery} onChange={(event) => setReplaceQuery(event.target.value)} placeholder="Replace with" autoComplete="off" /><button onClick={replaceCurrent} disabled={!searchMatches.length}>Replace</button><button onClick={replaceAll} disabled={!searchMatches.length}>All</button><button onClick={() => setSearchOpen(false)} title="Close search"><X size={14} /></button></div>
+            </div>}
             {workspace.activeFile && workspace.files[workspace.activeFile] !== undefined ? <CodeEditor value={activeCode} onChange={updateCode} onRun={runCode} onCursorChange={(line, column) => setCursorPosition({ line, column })} fileName={workspace.activeFile} /> : <div className="editor-no-file">No file open. Choose one in Explorer or create a Python file.</div>}
             {workspace.activeFile && <div className="editor-hint"><span className="hint-key">Ctrl</span><span className="hint-key">←</span><span>to run</span><span className="hint-separator">·</span><span>Ctrl+S saves</span></div>}
           </section>
@@ -555,21 +708,19 @@ export default function Home() {
               </div>
               <div className="terminal-actions"><span className="terminal-label">{activePanel === "terminal" ? "OUTPUT" : "DIAGNOSTICS"}</span><button className="subtle-icon" onClick={handleClear} title="Clear output"><Trash2 size={14} /></button><button className="subtle-icon" onClick={() => setTerminalVisible(false)} title="Hide terminal · Ctrl+~"><X size={15} /></button></div>
             </div>
-            <div className="terminal-command-row"><span className="terminal-command-prompt">❯</span><input value={commandInput} onChange={(event) => setCommandInput(event.target.value)} onKeyDown={(event) => {
+            {pendingInputPrompts ? <div className="terminal-input-row"><span className="terminal-input-label">{pendingInputPrompts[pendingInputIndex] ?? "Input"}</span><input value={pendingInputValue} onChange={(event) => setPendingInputValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); submitPythonInput(); } }} aria-label="Python input" placeholder="Type a value and press Enter" autoFocus autoComplete="off" /></div> : <div className="terminal-command-row"><span className="terminal-command-prompt">❯</span><input value={commandInput} onChange={(event) => setCommandInput(event.target.value)} onKeyDown={(event) => {
               if (event.key === "Enter") { event.preventDefault(); submitTerminalCommand(commandInput); }
               if (event.key === "ArrowUp" && commandHistory.length) { event.preventDefault(); const next = Math.max(0, historyIndex < 0 ? commandHistory.length - 1 : historyIndex - 1); setHistoryIndex(next); setCommandInput(commandHistory[next]); }
               if (event.key === "ArrowDown" && historyIndex >= 0) { event.preventDefault(); const next = historyIndex + 1; if (next >= commandHistory.length) { setHistoryIndex(-1); setCommandInput(""); } else { setHistoryIndex(next); setCommandInput(commandHistory[next]); } }
-            }} aria-label="Terminal command" placeholder="Type a command here · run to execute active file" autoComplete="off" autoCapitalize="off" spellCheck={false} />
-              <span className="terminal-command-hint">Enter ↵</span>
-            </div>
+            }} aria-label="Terminal command" placeholder="Type a command here · run to execute active file" autoComplete="off" autoCapitalize="off" spellCheck={false} /><span className="terminal-command-hint">Enter ↵</span></div>}
             <div className="terminal-content" ref={outputRef}>
               {activePanel === "problems" ? (
-                hasProblems ? <div className="problem-empty"><AlertCircle size={15} />Runtime error details are shown in Terminal.</div> : <div className="problem-empty"><Check size={15} />No problems detected</div>
+                hasProblems ? <div className="problem-empty"><AlertCircle size={15} />{errorSummary}</div> : <div className="problem-empty"><Check size={15} />No problems detected</div>
               ) : consoleLines.length ? (
                 <div className="output-lines">{consoleLines.map((line) => <div key={line.id} className={`output-line output-${line.kind}`}>{line.kind === "command" && <span className="prompt-chevron">›</span>}{line.text}</div>)}{runState === "loading" && <div className="output-line output-system"><span className="terminal-spinner" />Preparing Python and workspace packages…</div>}{runState === "running" && <div className="output-line output-system"><span className="terminal-spinner" />Running your program…</div>}</div>
               ) : null}
             </div>
-            <div className="terminal-status"><span className="terminal-status-dot" />{runState === "loading" ? "Preparing runtime" : runState === "running" ? "Executing" : runState === "error" ? "Finished with errors" : runState === "done" ? "Process finished" : packageBusy ? "Installing package" : "Terminal ready"}<span className="terminal-status-spacer" /><Clock3 size={12} /><span>{runtimeReady ? "Python 3.12 · WebAssembly" : "Python 3.12 · first run downloads runtime"}</span></div>
+            <div className="terminal-status"><span className="terminal-status-dot" />{runState === "loading" ? "Preparing runtime" : runState === "running" ? "Executing" : runState === "waiting-input" ? "Waiting for input" : runState === "error" ? "Finished with errors" : runState === "done" ? "Process finished" : packageBusy ? "Installing package" : "Terminal ready"}<span className="terminal-status-spacer" /><Clock3 size={12} /><span>{runtimeReady ? "Python 3.12 · WebAssembly" : "Python 3.12 · first run downloads runtime"}</span></div>
           </section>}
 
           <footer className="statusbar"><div className="status-left"><span className="status-branch"><Code2 size={13} />main</span><span><Circle size={10} />{fileNames.length}</span><span><AlertCircle size={12} />{hasProblems ? "1" : "0"}</span></div><div className="status-right"><span>Ln {cursorPosition.line}, Col {cursorPosition.column}</span><span>Spaces: 4</span><span>UTF-8</span><span>Python 3</span><button className="status-terminal-toggle" onClick={() => setTerminalVisible((visible) => !visible)}><TerminalSquare size={12} />{terminalVisible ? "Hide terminal" : "Show terminal"} · Ctrl+~</button><span className="status-cloud"><Zap size={12} />Browser runtime</span></div></footer>
