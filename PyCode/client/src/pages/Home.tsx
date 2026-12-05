@@ -22,16 +22,25 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+} from "react";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import CodeEditor from "@/components/CodeEditor";
 import PackageManager from "@/components/PackageManager";
 import { createPythonWorker, type PackageStatus } from "@/lib/pythonRuntime";
+import { compileAndRunC, C_COMPILER_LABEL } from "@/lib/cRuntime";
 
 type WorkspaceFiles = Record<string, string>;
 type OutputKind = "command" | "stdout" | "stderr" | "result" | "system";
 type OutputLine = { id: number; text: string; kind: OutputKind };
-type RunState = "idle" | "loading" | "running" | "waiting-input" | "done" | "error";
+type RunState =
+  "idle" | "loading" | "running" | "waiting-input" | "done" | "error";
 type ThemeKey = "dark" | "light";
 
 const STORAGE_KEY = "pycode.workspace.v2";
@@ -44,20 +53,34 @@ const themes: { id: ThemeKey; label: string }[] = [
 ];
 const starterFiles: WorkspaceFiles = {
   "main.py": `print("Hello World")\n`,
+  "main.c": `#include <stdio.h>\n\nint main(void) {\n    printf("Hello from C!\\n");\n    return 0;\n}\n`,
 };
 
 function readSavedWorkspace(): { files: WorkspaceFiles; activeFile: string } {
-  if (typeof window === "undefined") return { files: starterFiles, activeFile: "main.py" };
+  if (typeof window === "undefined")
+    return { files: starterFiles, activeFile: "main.py" };
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
     if (saved) {
-      const parsed = JSON.parse(saved) as { files?: WorkspaceFiles; activeFile?: string };
+      const parsed = JSON.parse(saved) as {
+        files?: WorkspaceFiles;
+        activeFile?: string;
+      };
       if (parsed.files && Object.keys(parsed.files).length > 0) {
-        const activeFile = parsed.activeFile && parsed.files[parsed.activeFile] !== undefined ? parsed.activeFile : Object.keys(parsed.files)[0];
-        return { files: parsed.files, activeFile };
+        const files = { ...parsed.files };
+        if (!Object.keys(files).some((name) => name.endsWith(".c"))) {
+          files["main.c"] = starterFiles["main.c"];
+        }
+        const activeFile =
+          parsed.activeFile && files[parsed.activeFile] !== undefined
+            ? parsed.activeFile
+            : Object.keys(files)[0];
+        return { files, activeFile };
       }
     }
-  } catch { /* Storage can be disabled; the editor still works in memory. */ }
+  } catch {
+    /* Storage can be disabled; the editor still works in memory. */
+  }
   return { files: starterFiles, activeFile: "main.py" };
 }
 
@@ -65,15 +88,21 @@ function readSavedPackages(): string[] {
   try {
     const saved = window.localStorage.getItem(PACKAGES_KEY);
     const parsed = saved ? JSON.parse(saved) : [];
-    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
-  } catch { return []; }
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string")
+      : [];
+  } catch {
+    return [];
+  }
 }
 
 function readSavedTheme(): ThemeKey {
   try {
     const saved = window.localStorage.getItem(THEME_KEY) as ThemeKey | null;
     if (saved && themes.some((theme) => theme.id === saved)) return saved;
-  } catch { /* Use the selected project default. */ }
+  } catch {
+    /* Use the selected project default. */
+  }
   return "dark";
 }
 
@@ -82,7 +111,9 @@ function readSavedProjectName(): string {
   try {
     const saved = window.localStorage.getItem(PROJECT_NAME_KEY)?.trim();
     if (saved) return saved;
-  } catch { /* Use the default project label. */ }
+  } catch {
+    /* Use the default project label. */
+  }
   return "Project";
 }
 
@@ -109,9 +140,16 @@ function getPythonInputPrompts(source: string): string[] {
   const prompts: string[] = [];
   for (const match of codeOnly.matchAll(/\binput\s*\(/g)) {
     const start = (match.index ?? 0) + match[0].length;
-    const literal = /^\s*(?:[rRuUfFbB]{0,2})?("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/s.exec(source.slice(start));
+    const literal =
+      /^\s*(?:[rRuUfFbB]{0,2})?("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/s.exec(
+        source.slice(start),
+      );
     const rawPrompt = literal?.[1];
-    const prompt = rawPrompt?.slice(1, -1).replace(/\\n/g, "\n").replace(/\\t/g, "\t").replace(/\\([\\'"])/g, "$1");
+    const prompt = rawPrompt
+      ?.slice(1, -1)
+      .replace(/\\n/g, "\n")
+      .replace(/\\t/g, "\t")
+      .replace(/\\([\\'"])/g, "$1");
     prompts.push(prompt?.trim() || `Python input ${prompts.length + 1}`);
   }
   return prompts;
@@ -120,10 +158,14 @@ function getPythonInputPrompts(source: string): string[] {
 export default function Home() {
   const [workspace, setWorkspace] = useState(readSavedWorkspace);
   const [projectName, setProjectName] = useState(readSavedProjectName);
-  const [openFiles, setOpenFiles] = useState<string[]>(() => Object.keys(workspace.files));
+  const [openFiles, setOpenFiles] = useState<string[]>(() =>
+    Object.keys(workspace.files),
+  );
   const [projectExpanded, setProjectExpanded] = useState(true);
   const [packages, setPackages] = useState(readSavedPackages);
-  const [packageStatuses, setPackageStatuses] = useState<Record<string, PackageStatus>>({});
+  const [packageStatuses, setPackageStatuses] = useState<
+    Record<string, PackageStatus>
+  >({});
   const [theme, setTheme] = useState<ThemeKey>(readSavedTheme);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [terminalVisible, setTerminalVisible] = useState(true);
@@ -134,13 +176,20 @@ export default function Home() {
   const [searchQuery, setSearchQuery] = useState("");
   const [replaceQuery, setReplaceQuery] = useState("");
   const [searchIndex, setSearchIndex] = useState(0);
-  const [pendingInputPrompts, setPendingInputPrompts] = useState<string[] | null>(null);
+  const [pendingInputPrompts, setPendingInputPrompts] = useState<
+    string[] | null
+  >(null);
   const [pendingInputIndex, setPendingInputIndex] = useState(0);
   const [pendingInputValue, setPendingInputValue] = useState("");
   const [cursorPosition, setCursorPosition] = useState({ line: 1, column: 1 });
   const [runtimeReady, setRuntimeReady] = useState(false);
   const [consoleLines, setConsoleLines] = useState<OutputLine[]>([]);
-  const [activePanel, setActivePanel] = useState<"terminal" | "problems">("terminal");
+  const [compiledArtifacts, setCompiledArtifacts] = useState<
+    Record<string, string>
+  >({});
+  const [activePanel, setActivePanel] = useState<"terminal" | "problems">(
+    "terminal",
+  );
   const [saveLabel, setSaveLabel] = useState("Saved in this browser");
   const [commandInput, setCommandInput] = useState("");
   const [commandHistory, setCommandHistory] = useState<string[]>([]);
@@ -149,24 +198,42 @@ export default function Home() {
   const outputId = useRef(0);
   const outputRef = useRef<HTMLDivElement>(null);
   const uploadInputRef = useRef<HTMLInputElement>(null);
-  const pendingRunRef = useRef<{ code: string; targetFile: string; source: "toolbar" | "terminal"; prompts: string[] } | null>(null);
+  const pendingRunRef = useRef<{
+    code: string;
+    targetFile: string;
+    source: "toolbar" | "terminal";
+    prompts: string[];
+  } | null>(null);
   const pendingInputValuesRef = useRef<string[]>([]);
   const activeCode = workspace.files[workspace.activeFile] ?? "";
-  const fileNames = useMemo(() => Object.keys(workspace.files).sort((a, b) => a.localeCompare(b)), [workspace.files]);
-  const packageBusy = Object.values(packageStatuses).some((status) => status.state === "installing");
+  const fileNames = useMemo(
+    () => Object.keys(workspace.files).sort((a, b) => a.localeCompare(b)),
+    [workspace.files],
+  );
+  const packageBusy = Object.values(packageStatuses).some(
+    (status) => status.state === "installing",
+  );
 
   const appendOutput = useCallback((text: string, kind: OutputKind) => {
     if (!text) return;
-    setConsoleLines((current) => [...current, { id: ++outputId.current, text, kind }]);
+    setConsoleLines((current) => [
+      ...current,
+      { id: ++outputId.current, text, kind },
+    ]);
   }, []);
 
   const downloadProject = () => {
     const archiveFiles: Record<string, Uint8Array> = {};
-    for (const [name, code] of Object.entries(workspace.files)) archiveFiles[name] = strToU8(code);
-    archiveFiles["project.json"] = strToU8(JSON.stringify({ name: projectName }, null, 2));
+    for (const [name, code] of Object.entries(workspace.files))
+      archiveFiles[name] = strToU8(code);
+    archiveFiles["project.json"] = strToU8(
+      JSON.stringify({ name: projectName }, null, 2),
+    );
     const archive = zipSync(archiveFiles, { level: 6 });
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([archive], { type: "application/zip" }));
+    link.href = URL.createObjectURL(
+      new Blob([archive], { type: "application/zip" }),
+    );
     link.download = `${projectName.trim().replace(/[^a-zA-Z0-9_-]+/g, "-") || "project"}.zip`;
     link.click();
     URL.revokeObjectURL(link.href);
@@ -183,14 +250,24 @@ export default function Home() {
       for (const [path, bytes] of Object.entries(files)) {
         if (path.endsWith("/") || path.includes("..")) continue;
         if (path === "project.json") {
-          try { importedProjectName = JSON.parse(strFromU8(bytes)).name || importedProjectName; } catch { /* optional metadata */ }
+          try {
+            importedProjectName =
+              JSON.parse(strFromU8(bytes)).name || importedProjectName;
+          } catch {
+            /* optional metadata */
+          }
           continue;
         }
-        if (!path.toLowerCase().endsWith(".py")) continue;
+        if (
+          !path.toLowerCase().endsWith(".py") &&
+          !path.toLowerCase().endsWith(".c")
+        )
+          continue;
         const name = path.split("/").pop()?.trim();
         if (name) imported[name] = strFromU8(bytes);
       }
-      if (!Object.keys(imported).length) throw new Error("The ZIP file does not contain Python files.");
+      if (!Object.keys(imported).length)
+        throw new Error("The ZIP file does not contain .py or .c files.");
       const activeFile = Object.keys(imported)[0];
       setWorkspace({ files: imported, activeFile });
       setOpenFiles(Object.keys(imported));
@@ -198,18 +275,41 @@ export default function Home() {
       setConsoleLines([]);
       setSaveLabel("Project imported");
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : "Could not open this ZIP project.");
+      window.alert(
+        error instanceof Error
+          ? error.message
+          : "Could not open this ZIP project.",
+      );
     }
   };
 
   const ensureWorker = useCallback(() => {
     if (workerRef.current) return workerRef.current;
     const session = createPythonWorker();
-    session.worker.onmessage = (event: MessageEvent<{ type: string; action?: string; text?: string; state?: PackageStatus["state"]; packageName?: string; message?: string }>) => {
+    session.worker.onmessage = (
+      event: MessageEvent<{
+        type: string;
+        action?: string;
+        text?: string;
+        state?: PackageStatus["state"];
+        packageName?: string;
+        message?: string;
+      }>,
+    ) => {
       const message = event.data;
       if (message.type === "runtime-ready") setRuntimeReady(true);
-      if (message.type === "status" && message.action === "run" && message.text === "loading") setRunState("loading");
-      if (message.type === "status" && message.action === "run" && message.text === "running") setRunState("running");
+      if (
+        message.type === "status" &&
+        message.action === "run" &&
+        message.text === "loading"
+      )
+        setRunState("loading");
+      if (
+        message.type === "status" &&
+        message.action === "run" &&
+        message.text === "running"
+      )
+        setRunState("running");
       if (message.type === "stdout") appendOutput(message.text ?? "", "stdout");
       if (message.type === "stderr") appendOutput(message.text ?? "", "stderr");
       if (message.type === "result") appendOutput(message.text ?? "", "result");
@@ -221,21 +321,40 @@ export default function Home() {
         appendOutput(line ? `Line ${line}: ${errorText}` : errorText, "stderr");
         setRunState("error");
       }
-      if (message.type === "package-status" && message.packageName && message.state) {
+      if (
+        message.type === "package-status" &&
+        message.packageName &&
+        message.state
+      ) {
         const packageName = message.packageName;
-        const status: PackageStatus = { state: message.state, message: message.message };
-        setPackageStatuses((current) => ({ ...current, [packageName]: status }));
+        const status: PackageStatus = {
+          state: message.state,
+          message: message.message,
+        };
+        setPackageStatuses((current) => ({
+          ...current,
+          [packageName]: status,
+        }));
         if (message.state === "installed") {
-          setPackages((current) => current.includes(packageName) ? current : [...current, packageName]);
+          setPackages((current) =>
+            current.includes(packageName) ? current : [...current, packageName],
+          );
           appendOutput(`Package ready: ${packageName}`, "system");
         }
         if (message.state === "error") {
-          appendOutput(`Could not install ${packageName}: ${message.message ?? "Package installation failed."}`, "stderr");
+          appendOutput(
+            `Could not install ${packageName}: ${message.message ?? "Package installation failed."}`,
+            "stderr",
+          );
         }
       }
     };
     session.worker.onerror = (event: ErrorEvent) => {
-      appendOutput(event.message || "The Python runtime could not start. Check your connection and try again.", "stderr");
+      appendOutput(
+        event.message ||
+          "The Python runtime could not start. Check your connection and try again.",
+        "stderr",
+      );
       setRunState("error");
     };
     workerRef.current = session;
@@ -247,32 +366,50 @@ export default function Home() {
       try {
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(workspace));
         setSaveLabel("Saved in this browser");
-      } catch { setSaveLabel("Storage unavailable"); }
+      } catch {
+        setSaveLabel("Storage unavailable");
+      }
     }, 300);
     return () => window.clearTimeout(timer);
   }, [workspace]);
 
   useEffect(() => {
-    try { window.localStorage.setItem(PACKAGES_KEY, JSON.stringify(packages)); } catch { /* Package list remains available for this session. */ }
+    try {
+      window.localStorage.setItem(PACKAGES_KEY, JSON.stringify(packages));
+    } catch {
+      /* Package list remains available for this session. */
+    }
   }, [packages]);
 
   useEffect(() => {
-    try { window.localStorage.setItem(THEME_KEY, theme); } catch { /* Theme remains active for this session. */ }
+    try {
+      window.localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      /* Theme remains active for this session. */
+    }
   }, [theme]);
 
   useEffect(() => {
-    try { window.localStorage.setItem(PROJECT_NAME_KEY, projectName); } catch { /* Project name remains available for this session. */ }
+    try {
+      window.localStorage.setItem(PROJECT_NAME_KEY, projectName);
+    } catch {
+      /* Project name remains available for this session. */
+    }
   }, [projectName]);
 
   useEffect(() => {
-    if (outputRef.current) outputRef.current.scrollTop = outputRef.current.scrollHeight;
+    if (outputRef.current)
+      outputRef.current.scrollTop = outputRef.current.scrollHeight;
   }, [consoleLines]);
 
   useEffect(() => () => workerRef.current?.dispose(), []);
 
   const updateCode = useCallback((code: string) => {
     setSaveLabel("Saving…");
-    setWorkspace((current) => ({ ...current, files: { ...current.files, [current.activeFile]: code } }));
+    setWorkspace((current) => ({
+      ...current,
+      files: { ...current.files, [current.activeFile]: code },
+    }));
   }, []);
 
   const searchMatches = useMemo(() => {
@@ -291,7 +428,8 @@ export default function Home() {
   const focusSearchMatch = (index: number) => {
     const start = searchMatches[index];
     if (start === undefined) return;
-    const textarea = document.querySelector<HTMLTextAreaElement>(".code-textarea");
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(".code-textarea");
     textarea?.focus();
     textarea?.setSelectionRange(start, start + searchQuery.length);
     setSearchIndex(index);
@@ -299,19 +437,31 @@ export default function Home() {
 
   const findNext = (direction = 1) => {
     if (!searchMatches.length) return;
-    const next = (searchIndex + direction + searchMatches.length) % searchMatches.length;
+    const next =
+      (searchIndex + direction + searchMatches.length) % searchMatches.length;
     focusSearchMatch(next);
   };
 
   const replaceCurrent = () => {
-    const textarea = document.querySelector<HTMLTextAreaElement>(".code-textarea");
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(".code-textarea");
     if (!textarea || !searchQuery) return;
-    const selected = activeCode.slice(textarea.selectionStart, textarea.selectionEnd);
-    if (selected !== searchQuery) { findNext(); return; }
+    const selected = activeCode.slice(
+      textarea.selectionStart,
+      textarea.selectionEnd,
+    );
+    if (selected !== searchQuery) {
+      findNext();
+      return;
+    }
     const start = textarea.selectionStart;
     const nextCode = `${activeCode.slice(0, start)}${replaceQuery}${activeCode.slice(start + searchQuery.length)}`;
     updateCode(nextCode);
-    requestAnimationFrame(() => focusSearchMatch(Math.min(searchIndex, Math.max(0, searchMatches.length - 1))));
+    requestAnimationFrame(() =>
+      focusSearchMatch(
+        Math.min(searchIndex, Math.max(0, searchMatches.length - 1)),
+      ),
+    );
   };
 
   const replaceAll = () => {
@@ -321,18 +471,22 @@ export default function Home() {
   };
 
   const selectFile = (name: string) => {
-    setOpenFiles((current) => current.includes(name) ? current : [...current, name]);
+    setOpenFiles((current) =>
+      current.includes(name) ? current : [...current, name],
+    );
     setWorkspace((current) => ({ ...current, activeFile: name }));
     setCursorPosition({ line: 1, column: 1 });
     setConsoleLines([]);
   };
 
   const createFile = () => {
-    const rawName = window.prompt("Name your Python file", "new_file.py");
+    const rawName = window.prompt("Name your Python or C file", "new_file.py");
     if (!rawName) return;
     const name = rawName.trim();
-    if (!/^[a-zA-Z0-9_-]+\.py$/.test(name)) {
-      window.alert("Use a simple filename ending in .py (letters, numbers, _ or -).");
+    if (!/^[a-zA-Z0-9_-]+\.(py|c)$/.test(name)) {
+      window.alert(
+        "Use a simple filename ending in .py or .c (letters, numbers, _ or -).",
+      );
       return;
     }
     if (workspace.files[name]) {
@@ -340,14 +494,22 @@ export default function Home() {
       return;
     }
     setOpenFiles((current) => [...current, name]);
-    setWorkspace((current) => ({ activeFile: name, files: { ...current.files, [name]: `# ${name}\n\n` } }));
+    setWorkspace((current) => ({
+      activeFile: name,
+      files: {
+        ...current.files,
+        [name]: name.endsWith(".c")
+          ? `#include <stdio.h>\n\nint main(void) {\n    return 0;\n}\n`
+          : `# ${name}\n\n`,
+      },
+    }));
     setCursorPosition({ line: 1, column: 1 });
     setConsoleLines([]);
   };
 
   const deleteFile = (name: string) => {
     if (fileNames.length <= 1) {
-      window.alert("Keep at least one Python file in your workspace.");
+      window.alert("Keep at least one source file in your workspace.");
       return;
     }
     if (!window.confirm(`Delete ${name}? This cannot be undone.`)) return;
@@ -355,8 +517,10 @@ export default function Home() {
     delete nextFiles[name];
     const nextOpenFiles = openFiles.filter((file) => file !== name);
     let nextActive = workspace.activeFile;
-    if (nextActive === name || nextFiles[nextActive] === undefined) nextActive = nextOpenFiles.at(-1) ?? Object.keys(nextFiles).sort()[0];
-    if (nextActive && !nextOpenFiles.includes(nextActive)) nextOpenFiles.push(nextActive);
+    if (nextActive === name || nextFiles[nextActive] === undefined)
+      nextActive = nextOpenFiles.at(-1) ?? Object.keys(nextFiles).sort()[0];
+    if (nextActive && !nextOpenFiles.includes(nextActive))
+      nextOpenFiles.push(nextActive);
     setOpenFiles(nextOpenFiles);
     setWorkspace({ files: nextFiles, activeFile: nextActive });
     setCursorPosition({ line: 1, column: 1 });
@@ -364,7 +528,12 @@ export default function Home() {
   };
 
   const resetWorkspace = () => {
-    if (!window.confirm("Restore the starter files? Your current browser workspace will be replaced.")) return;
+    if (
+      !window.confirm(
+        "Restore the starter files? Your current browser workspace will be replaced.",
+      )
+    )
+      return;
     setWorkspace({ files: starterFiles, activeFile: "main.py" });
     setOpenFiles(Object.keys(starterFiles));
     setConsoleLines([]);
@@ -374,7 +543,11 @@ export default function Home() {
     const value = window.prompt("Rename project folder", projectName);
     if (value === null) return;
     const nextName = value.trim();
-    if (!nextName || nextName.length > 48 || /[\\/\u0000-\u001f]/.test(nextName)) {
+    if (
+      !nextName ||
+      nextName.length > 48 ||
+      /[\\/\u0000-\u001f]/.test(nextName)
+    ) {
       window.alert("Enter a project name up to 48 characters without slashes.");
       return;
     }
@@ -386,7 +559,9 @@ export default function Home() {
     if (value === null) return;
     const newName = value.trim();
     if (!/^[a-zA-Z0-9_-]+\.py$/.test(newName)) {
-      window.alert("Use a simple filename ending in .py (letters, numbers, _ or -).");
+      window.alert(
+        "Use a simple filename ending in .py or .c (letters, numbers, _ or -).",
+      );
       return;
     }
     if (newName === oldName) return;
@@ -394,17 +569,41 @@ export default function Home() {
       window.alert("A file with that name already exists.");
       return;
     }
-    const nextFiles = { ...workspace.files, [newName]: workspace.files[oldName] };
+    const nextFiles = {
+      ...workspace.files,
+      [newName]: workspace.files[oldName],
+    };
+    if (oldName.endsWith(".c")) {
+      const oldArtifact = oldName.slice(0, -2);
+      const newArtifact = newName.slice(0, -2);
+      setCompiledArtifacts((current) => {
+        const next = { ...current };
+        if (next[oldArtifact]) {
+          next[newArtifact] = next[oldArtifact];
+          delete next[oldArtifact];
+        }
+        return next;
+      });
+    }
     delete nextFiles[oldName];
-    setWorkspace((current) => ({ ...current, files: nextFiles, activeFile: current.activeFile === oldName ? newName : current.activeFile }));
-    setOpenFiles((current) => current.map((file) => file === oldName ? newName : file));
+    setWorkspace((current) => ({
+      ...current,
+      files: nextFiles,
+      activeFile: current.activeFile === oldName ? newName : current.activeFile,
+    }));
+    setOpenFiles((current) =>
+      current.map((file) => (file === oldName ? newName : file)),
+    );
   };
 
   const closeFileTab = (name: string) => {
     const nextOpenFiles = openFiles.filter((file) => file !== name);
     setOpenFiles(nextOpenFiles);
     if (workspace.activeFile === name) {
-      setWorkspace((current) => ({ ...current, activeFile: nextOpenFiles.at(-1) ?? "" }));
+      setWorkspace((current) => ({
+        ...current,
+        activeFile: nextOpenFiles.at(-1) ?? "",
+      }));
       setCursorPosition({ line: 1, column: 1 });
       setConsoleLines([]);
     }
@@ -418,41 +617,173 @@ export default function Home() {
     workerRef.current?.dispose();
     workerRef.current = null;
     setRunState("idle");
-    setPackageStatuses((current) => Object.fromEntries(Object.entries(current).map(([name, status]) => [name, status.state === "installing" ? { state: "error", message: "Runtime stopped; try again on the next run." } : status])));
+    setPackageStatuses((current) =>
+      Object.fromEntries(
+        Object.entries(current).map(([name, status]) => [
+          name,
+          status.state === "installing"
+            ? {
+                state: "error",
+                message: "Runtime stopped; try again on the next run.",
+              }
+            : status,
+        ]),
+      ),
+    );
     appendOutput("Execution stopped.", "system");
   };
 
-  const executeCode = useCallback((code: string, targetFile: string, inputValues: string[], source: "toolbar" | "terminal") => {
-    setErrorLine(null);
-    if (source === "toolbar") setConsoleLines([{ id: ++outputId.current, text: `python ${targetFile}`, kind: "command" }]);
-    setActivePanel("terminal");
-    setTerminalVisible(true);
-    setRunState("loading");
-    ensureWorker().worker.postMessage({ type: "run", code, packages, inputValues });
-  }, [ensureWorker, packages]);
-
-  const runCode = useCallback((source: "toolbar" | "terminal" = "toolbar", targetFile = workspace.activeFile) => {
-    if (runState === "loading" || runState === "running" || runState === "waiting-input" || packageBusy) return;
-    const code = workspace.files[targetFile];
-    if (!targetFile || code === undefined) {
-      appendOutput(targetFile ? `No such Python file: ${targetFile}` : "Open a Python file first.", "stderr");
-      return;
-    }
-    const inputPrompts = getPythonInputPrompts(code);
-    if (inputPrompts.length) {
-      pendingRunRef.current = { code, targetFile, source, prompts: inputPrompts };
-      pendingInputValuesRef.current = [];
-      setPendingInputPrompts(inputPrompts);
-      setPendingInputIndex(0);
-      setPendingInputValue("");
+  const executeCode = useCallback(
+    (
+      code: string,
+      targetFile: string,
+      inputValues: string[],
+      source: "toolbar" | "terminal",
+    ) => {
+      setErrorLine(null);
+      if (source === "toolbar")
+        setConsoleLines([
+          {
+            id: ++outputId.current,
+            text: `python ${targetFile}`,
+            kind: "command",
+          },
+        ]);
       setActivePanel("terminal");
       setTerminalVisible(true);
-      setRunState("waiting-input");
-      if (source === "toolbar") setConsoleLines([{ id: ++outputId.current, text: `python ${targetFile}`, kind: "command" }]);
-      return;
-    }
-    executeCode(code, targetFile, [], source);
-  }, [appendOutput, executeCode, packageBusy, runState, workspace.activeFile, workspace.files]);
+      setRunState("loading");
+      ensureWorker().worker.postMessage({
+        type: "run",
+        code,
+        packages,
+        inputValues,
+      });
+    },
+    [ensureWorker, packages],
+  );
+
+  const executeC = useCallback(
+    async (
+      code: string,
+      targetFile: string,
+      buildOnly: boolean,
+      source: "toolbar" | "terminal",
+    ) => {
+      setErrorLine(null);
+      setActivePanel("terminal");
+      setTerminalVisible(true);
+      setRunState("loading");
+      if (source === "toolbar")
+        setConsoleLines([
+          {
+            id: ++outputId.current,
+            text: `${buildOnly ? "make" : "run"} ${targetFile.replace(/\.c$/, "")}`,
+            kind: "command",
+          },
+        ]);
+      try {
+        const result = await compileAndRunC(code);
+        if (result.compilerOutput)
+          appendOutput(result.compilerOutput, "stdout");
+        if (result.compilerError) {
+          appendOutput(result.compilerError, "stderr");
+          setRunState("error");
+          return;
+        }
+        const artifact = targetFile.replace(/\.c$/, "");
+        setCompiledArtifacts((current) => ({
+          ...current,
+          [artifact]: `${C_COMPILER_LABEL} · ${new Date().toLocaleTimeString()}`,
+        }));
+        appendOutput(`Built ${artifact} with ${C_COMPILER_LABEL}.`, "system");
+        if (!buildOnly) {
+          if (result.programOutput)
+            appendOutput(result.programOutput, "stdout");
+          if (result.programError) appendOutput(result.programError, "stderr");
+        }
+        setRunState(
+          result.programError && !result.programOutput ? "error" : "done",
+        );
+      } catch (error) {
+        appendOutput(
+          error instanceof Error
+            ? error.message
+            : "C compiler service is unavailable.",
+          "stderr",
+        );
+        setRunState("error");
+      }
+    },
+    [appendOutput],
+  );
+
+  const runCode = useCallback(
+    (
+      source: "toolbar" | "terminal" = "toolbar",
+      targetFile = workspace.activeFile,
+    ) => {
+      if (
+        runState === "loading" ||
+        runState === "running" ||
+        runState === "waiting-input" ||
+        packageBusy
+      )
+        return;
+      const code = workspace.files[targetFile];
+      if (targetFile.endsWith(".c")) {
+        if (code === undefined) {
+          appendOutput(`No such C file: ${targetFile}`, "stderr");
+          return;
+        }
+        void executeC(code, targetFile, false, source);
+        return;
+      }
+      if (!targetFile || code === undefined) {
+        appendOutput(
+          targetFile
+            ? `No such Python file: ${targetFile}`
+            : "Open a Python file first.",
+          "stderr",
+        );
+        return;
+      }
+      const inputPrompts = getPythonInputPrompts(code);
+      if (inputPrompts.length) {
+        pendingRunRef.current = {
+          code,
+          targetFile,
+          source,
+          prompts: inputPrompts,
+        };
+        pendingInputValuesRef.current = [];
+        setPendingInputPrompts(inputPrompts);
+        setPendingInputIndex(0);
+        setPendingInputValue("");
+        setActivePanel("terminal");
+        setTerminalVisible(true);
+        setRunState("waiting-input");
+        if (source === "toolbar")
+          setConsoleLines([
+            {
+              id: ++outputId.current,
+              text: `python ${targetFile}`,
+              kind: "command",
+            },
+          ]);
+        return;
+      }
+      executeCode(code, targetFile, [], source);
+    },
+    [
+      appendOutput,
+      executeC,
+      executeCode,
+      packageBusy,
+      runState,
+      workspace.activeFile,
+      workspace.files,
+    ],
+  );
 
   const submitPythonInput = () => {
     if (!pendingInputPrompts) return;
@@ -472,13 +803,19 @@ export default function Home() {
     pendingInputValuesRef.current = [];
     setPendingInputPrompts(null);
     setPendingInputValue("");
-    if (pending) executeCode(pending.code, pending.targetFile, values, pending.source);
+    if (pending)
+      executeCode(pending.code, pending.targetFile, values, pending.source);
   };
-
 
   const installPackage = (packageName: string) => {
     if (packageBusy || runState === "loading" || runState === "running") return;
-    setPackageStatuses((current) => ({ ...current, [packageName]: { state: "installing", message: "Preparing browser runtime…" } }));
+    setPackageStatuses((current) => ({
+      ...current,
+      [packageName]: {
+        state: "installing",
+        message: "Preparing browser runtime…",
+      },
+    }));
     ensureWorker().worker.postMessage({ type: "install", packageName });
   };
 
@@ -506,18 +843,41 @@ export default function Home() {
     }
     appendOutput(command, "command");
 
+    if (commandName === "make") {
+      const requested = args[0] ?? workspace.activeFile.replace(/\.c$/, "");
+      const targetFile = requested.endsWith(".c")
+        ? requested
+        : `${requested}.c`;
+      if (workspace.files[targetFile] === undefined) {
+        appendOutput(`No such C source file: ${targetFile}`, "stderr");
+        return;
+      }
+      void executeC(workspace.files[targetFile], targetFile, true, "terminal");
+      return;
+    }
     if (commandName === "run" || commandName === "python") {
-      if (commandName === "python" && ["--version", "-V", "-v"].includes(args[0])) {
+      if (
+        commandName === "python" &&
+        ["--version", "-V", "-v"].includes(args[0])
+      ) {
         appendOutput("Python 3.12 · Pyodide WebAssembly", "stdout");
         return;
       }
       const targetFile = args[0] ?? workspace.activeFile;
       if (!targetFile || workspace.files[targetFile] === undefined) {
-        appendOutput(targetFile ? `No such Python file: ${targetFile}` : "No file is open. Select a Python file first.", "stderr");
+        appendOutput(
+          targetFile
+            ? `No such source file: ${targetFile}`
+            : "No file is open. Select a source file first.",
+          "stderr",
+        );
         return;
       }
       if (runState === "loading" || runState === "running" || packageBusy) {
-        appendOutput("Wait for the current run or package installation to finish.", "stderr");
+        appendOutput(
+          "Wait for the current run or package installation to finish.",
+          "stderr",
+        );
         return;
       }
       runCode("terminal", targetFile);
@@ -525,18 +885,24 @@ export default function Home() {
     }
 
     if (commandName === "ls" || commandName === "dir") {
-      appendOutput(fileNames.join("    ") || "No Python files.", "stdout");
+      appendOutput(fileNames.join("    ") || "No source files.", "stdout");
       return;
     }
     if (commandName === "pwd") {
-      const projectPath = projectName.toLowerCase().trim().replace(/\s+/g, "-") || "project";
+      const projectPath =
+        projectName.toLowerCase().trim().replace(/\s+/g, "-") || "project";
       appendOutput(`/workspace/${projectPath}`, "stdout");
       return;
     }
     if (commandName === "cat") {
       const fileName = args[0];
-      if (fileName && workspace.files[fileName] !== undefined) appendOutput(workspace.files[fileName], "stdout");
-      else appendOutput(`Usage: cat <file.py>  ·  File not found: ${fileName ?? "(missing filename)"}`, "stderr");
+      if (fileName && workspace.files[fileName] !== undefined)
+        appendOutput(workspace.files[fileName], "stdout");
+      else
+        appendOutput(
+          `Usage: cat <file.py>  ·  File not found: ${fileName ?? "(missing filename)"}`,
+          "stderr",
+        );
       return;
     }
     if (commandName === "echo") {
@@ -544,42 +910,73 @@ export default function Home() {
       return;
     }
     if (commandName === "pip" && args[0]?.toLowerCase() === "list") {
-      appendOutput(packages.length ? packages.join("\n") : "No packages added to this workspace yet.", "stdout");
+      appendOutput(
+        packages.length
+          ? packages.join("\n")
+          : "No packages added to this workspace yet.",
+        "stdout",
+      );
       return;
     }
-    if ((commandName === "pip" && args[0]?.toLowerCase() === "install") || commandName === "install") {
-      const packageName = (commandName === "pip" ? args.slice(1) : args).join(" ").trim();
+    if (
+      (commandName === "pip" && args[0]?.toLowerCase() === "install") ||
+      commandName === "install"
+    ) {
+      const packageName = (commandName === "pip" ? args.slice(1) : args)
+        .join(" ")
+        .trim();
       if (!packageName) {
-        appendOutput("Usage: pip install <package>  ·  e.g. pip install numpy", "stderr");
+        appendOutput(
+          "Usage: pip install <package>  ·  e.g. pip install numpy",
+          "stderr",
+        );
         return;
       }
       if (packageBusy || runState === "loading" || runState === "running") {
-        appendOutput("Wait for the current run or package installation to finish.", "stderr");
+        appendOutput(
+          "Wait for the current run or package installation to finish.",
+          "stderr",
+        );
         return;
       }
       if (packages.includes(packageName)) {
         appendOutput(`${packageName} is already in this workspace.`, "system");
         return;
       }
-      appendOutput(`Installing ${packageName} into the browser runtime…`, "system");
+      appendOutput(
+        `Installing ${packageName} into the browser runtime…`,
+        "system",
+      );
       installPackage(packageName);
       return;
     }
     if (commandName === "pip" && args[0]?.toLowerCase() === "uninstall") {
       const packageName = args[1];
       if (!packageName || !packages.includes(packageName)) {
-        appendOutput(`Package not found in this workspace: ${packageName ?? "(missing name)"}`, "stderr");
+        appendOutput(
+          `Package not found in this workspace: ${packageName ?? "(missing name)"}`,
+          "stderr",
+        );
         return;
       }
       removePackage(packageName);
-      appendOutput(`Removed ${packageName} from the workspace package list. Refresh to unload it from the current runtime.`, "system");
+      appendOutput(
+        `Removed ${packageName} from the workspace package list. Refresh to unload it from the current runtime.`,
+        "system",
+      );
       return;
     }
     if (commandName === "help") {
-      appendOutput("PyCode uses a browser-backed Python runtime, not a full OS shell. input() values are collected in the Terminal before execution. Commands: run [file.py] · python [file.py] · pip install <package> · pip uninstall <package> · pip list · ls · pwd · cat <file.py> · echo <text> · clear · help", "stdout");
+      appendOutput(
+        "PyCode uses a browser-backed Python runtime, not a full OS shell. input() values are collected in the Terminal before execution. Commands: run [file.py|file.c] · make [name] · python [file.py] · pip install <package> · pip uninstall <package> · pip list · ls · pwd · cat <file> · echo <text> · clear · help",
+        "stdout",
+      );
       return;
     }
-    appendOutput(`Command not found: ${parts[0]}. Type help to see commands available in this browser terminal.`, "stderr");
+    appendOutput(
+      `Command not found: ${parts[0]}. Type help to see commands available in this browser terminal.`,
+      "stderr",
+    );
   };
 
   useEffect(() => {
@@ -590,19 +987,32 @@ export default function Home() {
         try {
           window.localStorage.setItem(STORAGE_KEY, JSON.stringify(workspace));
           setSaveLabel("Saved in this browser");
-        } catch { setSaveLabel("Storage unavailable"); }
+        } catch {
+          setSaveLabel("Storage unavailable");
+        }
       }
       if (modifier && event.key.toLowerCase() === "f") {
         event.preventDefault();
         setSearchOpen(true);
-        requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".search-input")?.focus());
+        requestAnimationFrame(() =>
+          document.querySelector<HTMLInputElement>(".search-input")?.focus(),
+        );
       }
       if (modifier && event.key.toLowerCase() === "h") {
         event.preventDefault();
         setSearchOpen(true);
-        requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".replace-input")?.focus());
+        requestAnimationFrame(() =>
+          document.querySelector<HTMLInputElement>(".replace-input")?.focus(),
+        );
       }
-      if (modifier && event.key === "ArrowLeft" && !(event.target instanceof HTMLElement && event.target.closest(".package-modal"))) {
+      if (
+        modifier &&
+        event.key === "ArrowLeft" &&
+        !(
+          event.target instanceof HTMLElement &&
+          event.target.closest(".package-modal")
+        )
+      ) {
         event.preventDefault();
         if (runState === "loading" || runState === "running") stopRun();
         else runCode();
@@ -611,7 +1021,8 @@ export default function Home() {
         event.preventDefault();
         setTerminalVisible((visible) => !visible);
       }
-      if (event.key === "Escape" && packageManagerOpen) setPackageManagerOpen(false);
+      if (event.key === "Escape" && packageManagerOpen)
+        setPackageManagerOpen(false);
       if (event.key === "Escape" && searchOpen) setSearchOpen(false);
     };
     window.addEventListener("keydown", handleShortcuts);
@@ -620,114 +1031,654 @@ export default function Home() {
 
   const handleClear = () => setConsoleLines([]);
   const hasProblems = consoleLines.some((line) => line.kind === "stderr");
-  const activeThemeLabel = themes.find((item) => item.id === theme)?.label ?? "Dark";
-  const isRunning = runState === "loading" || runState === "running" || runState === "waiting-input";
-  const errorSummary = errorLine ? `Python error on line ${errorLine}` : "Runtime error details are shown in Terminal.";
+  const activeThemeLabel =
+    themes.find((item) => item.id === theme)?.label ?? "Dark";
+  const isRunning =
+    runState === "loading" ||
+    runState === "running" ||
+    runState === "waiting-input";
+  const errorSummary = errorLine
+    ? `Runtime error on line ${errorLine}`
+    : "Compiler and runtime details are shown in Terminal.";
 
   return (
     <div className="ide-shell" data-theme={theme}>
       <header className="topbar">
-        <button className="brand" onClick={() => setSidebarOpen((open) => !open)} aria-label="Toggle Explorer">
-          <span className="brand-mark"><Code2 size={17} strokeWidth={2.5} /></span><span className="brand-name">pycode</span>
+        <button
+          className="brand"
+          onClick={() => setSidebarOpen((open) => !open)}
+          aria-label="Toggle Explorer"
+        >
+          <span className="brand-mark">
+            <Code2 size={17} strokeWidth={2.5} />
+          </span>
+          <span className="brand-name">pycode</span>
         </button>
         <div className="topbar-divider" />
-        <div className="project-crumb" title="Double-click to rename project" onDoubleClick={renameProject}><FolderOpen size={15} /><span>{projectName}</span><ChevronDown size={13} /></div>
+        <div
+          className="project-crumb"
+          title="Double-click to rename project"
+          onDoubleClick={renameProject}
+        >
+          <FolderOpen size={15} />
+          <span>{projectName}</span>
+          <ChevronDown size={13} />
+        </div>
         <div className="topbar-spacer" />
-        <div className="save-indicator"><span className="save-dot" />{saveLabel}</div>
-        <button className="top-icon-button" title="Download project ZIP" onClick={downloadProject}><Download size={16} /><span className="top-action-label">ZIP</span></button>
-        <button className="top-icon-button" title="Open a project ZIP" onClick={() => uploadInputRef.current?.click()}><FolderOpen size={16} /><span className="top-action-label">Open</span></button>
-        <input ref={uploadInputRef} type="file" accept=".zip,application/zip" onChange={handleProjectUpload} hidden />
-        <button className="top-icon-button" title="Python packages" onClick={() => setPackageManagerOpen(true)}><Package size={16} /></button>
-        <button className="top-icon-button terminal-toggle" title={`${terminalVisible ? "Hide" : "Show"} terminal · Ctrl+~`} onClick={() => setTerminalVisible((visible) => !visible)}><TerminalSquare size={16} /><span>Terminal</span></button>
-        <label className="theme-picker" title={`Theme: ${activeThemeLabel}`}><Palette size={15} /><select aria-label="Choose theme" value={theme} onChange={(event) => setTheme(event.target.value as ThemeKey)}>{themes.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-        <button className="top-icon-button" title="Restore starter files" onClick={resetWorkspace}><Settings2 size={16} /></button>
+        <div className="save-indicator">
+          <span className="save-dot" />
+          {saveLabel}
+        </div>
+        <button
+          className="top-icon-button"
+          title="Download project ZIP"
+          onClick={downloadProject}
+        >
+          <Download size={16} />
+          <span className="top-action-label">ZIP</span>
+        </button>
+        <button
+          className="top-icon-button"
+          title="Open a project ZIP"
+          onClick={() => uploadInputRef.current?.click()}
+        >
+          <FolderOpen size={16} />
+          <span className="top-action-label">Open</span>
+        </button>
+        <input
+          ref={uploadInputRef}
+          type="file"
+          accept=".zip,application/zip"
+          onChange={handleProjectUpload}
+          hidden
+        />
+        <button
+          className="top-icon-button"
+          title="Python packages"
+          onClick={() => setPackageManagerOpen(true)}
+        >
+          <Package size={16} />
+        </button>
+        <button
+          className="top-icon-button terminal-toggle"
+          title={`${terminalVisible ? "Hide" : "Show"} terminal · Ctrl+~`}
+          onClick={() => setTerminalVisible((visible) => !visible)}
+        >
+          <TerminalSquare size={16} />
+          <span>Terminal</span>
+        </button>
+        <label className="theme-picker" title={`Theme: ${activeThemeLabel}`}>
+          <Palette size={15} />
+          <select
+            aria-label="Choose theme"
+            value={theme}
+            onChange={(event) => setTheme(event.target.value as ThemeKey)}
+          >
+            {themes.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          className="top-icon-button"
+          title="Restore starter files"
+          onClick={resetWorkspace}
+        >
+          <Settings2 size={16} />
+        </button>
         <div className="topbar-divider topbar-divider-small" />
-        <button className={`run-button ${isRunning ? "is-running" : ""}`} onClick={isRunning ? stopRun : () => runCode()} disabled={!isRunning && packageBusy} title={packageBusy ? "Wait for package installation to finish" : "Run Python · Ctrl+←"}>
-          {isRunning ? <Square size={13} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
-          <span>{runState === "loading" ? "Starting…" : runState === "running" ? "Stop" : packageBusy ? "Installing…" : "Run"}</span>
+        <button
+          className={`run-button ${isRunning ? "is-running" : ""}`}
+          onClick={isRunning ? stopRun : () => runCode()}
+          disabled={!isRunning && packageBusy}
+          title={
+            packageBusy
+              ? "Wait for package installation to finish"
+              : `Run ${workspace.activeFile.endsWith(".c") ? "C" : "Python"} · Ctrl+←`
+          }
+        >
+          {isRunning ? (
+            <Square size={13} fill="currentColor" />
+          ) : (
+            <Play size={14} fill="currentColor" />
+          )}
+          <span>
+            {runState === "loading"
+              ? "Building…"
+              : runState === "running"
+                ? "Stop"
+                : packageBusy
+                  ? "Installing…"
+                  : "Run"}
+          </span>
           <kbd>Ctrl+←</kbd>
         </button>
       </header>
 
       <div className="ide-body">
         <nav className="activity-bar" aria-label="Workspace tools">
-          <button className={`activity-button ${sidebarOpen ? "active" : ""}`} onClick={() => setSidebarOpen((open) => !open)} aria-label="Toggle file explorer" title="Explorer"><Files size={20} /></button>
-          <button className="activity-button" onClick={() => document.querySelector<HTMLTextAreaElement>(".code-textarea")?.focus()} aria-label="Focus editor" title="Focus editor"><Search size={19} /></button>
+          <button
+            className={`activity-button ${sidebarOpen ? "active" : ""}`}
+            onClick={() => setSidebarOpen((open) => !open)}
+            aria-label="Toggle file explorer"
+            title="Explorer"
+          >
+            <Files size={20} />
+          </button>
+          <button
+            className="activity-button"
+            onClick={() =>
+              document
+                .querySelector<HTMLTextAreaElement>(".code-textarea")
+                ?.focus()
+            }
+            aria-label="Focus editor"
+            title="Focus editor"
+          >
+            <Search size={19} />
+          </button>
           <div className="activity-spacer" />
-          <button className="activity-button activity-python" onClick={() => setPackageManagerOpen(true)} title="Manage Python packages"><Package size={18} /></button>
-          <button className={`activity-button ${terminalVisible ? "activity-terminal-active" : ""}`} onClick={() => setTerminalVisible((visible) => !visible)} aria-label={`${terminalVisible ? "Hide" : "Show"} terminal`} title="Terminal · Ctrl+~"><TerminalSquare size={18} /></button>
+          <button
+            className="activity-button activity-python"
+            onClick={() => setPackageManagerOpen(true)}
+            title="Manage Python packages"
+          >
+            <Package size={18} />
+          </button>
+          <button
+            className={`activity-button ${terminalVisible ? "activity-terminal-active" : ""}`}
+            onClick={() => setTerminalVisible((visible) => !visible)}
+            aria-label={`${terminalVisible ? "Hide" : "Show"} terminal`}
+            title="Terminal · Ctrl+~"
+          >
+            <TerminalSquare size={18} />
+          </button>
         </nav>
 
-        <aside className={`explorer ${sidebarOpen ? "explorer-open" : "explorer-closed"}`}>
-          <div className="explorer-heading"><span>Explorer</span><button className="subtle-icon" onClick={createFile} title="New Python file"><Plus size={16} /></button></div>
-          <div className="project-heading">
-            <button className="project-heading-toggle" onClick={() => setProjectExpanded((expanded) => !expanded)} aria-expanded={projectExpanded}><ChevronDown size={13} className={projectExpanded ? "project-chevron-open" : "project-chevron-closed"} /><span>{projectName.toUpperCase()}</span></button>
-            <button className="project-rename" onClick={renameProject} aria-label="Rename project folder" title="Rename project folder"><Pencil size={12} /></button>
+        <aside
+          className={`explorer ${sidebarOpen ? "explorer-open" : "explorer-closed"}`}
+        >
+          <div className="explorer-heading">
+            <span>Explorer</span>
+            <button
+              className="subtle-icon"
+              onClick={createFile}
+              title="New Python or C file"
+            >
+              <Plus size={16} />
+            </button>
           </div>
-          {projectExpanded && <div className="file-list">
-            {fileNames.map((name) => (
-              <div key={name} className={`file-row ${workspace.activeFile === name ? "file-row-active" : ""}`}>
-                <button className="file-open" onClick={() => selectFile(name)}><FileCode2 size={15} className="python-file-icon" /><span>{name}</span>{workspace.activeFile === name && <span className="file-active-dot" />}</button>
-                <button className="file-rename" onClick={() => renameFile(name)} aria-label={`Rename ${name}`} title={`Rename ${name}`}><Pencil size={12} /></button>
-                <button className="file-delete" onClick={() => deleteFile(name)} aria-label={`Delete ${name}`} title={`Delete ${name}`} disabled={fileNames.length <= 1}><Trash2 size={13} /></button>
-              </div>
-            ))}
-            <button className="add-file-row" onClick={createFile}><Plus size={14} /><span>New file</span></button>
-          </div>}
+          <div className="project-heading">
+            <button
+              className="project-heading-toggle"
+              onClick={() => setProjectExpanded((expanded) => !expanded)}
+              aria-expanded={projectExpanded}
+            >
+              <ChevronDown
+                size={13}
+                className={
+                  projectExpanded
+                    ? "project-chevron-open"
+                    : "project-chevron-closed"
+                }
+              />
+              <span>{projectName.toUpperCase()}</span>
+            </button>
+            <button
+              className="project-rename"
+              onClick={renameProject}
+              aria-label="Rename project folder"
+              title="Rename project folder"
+            >
+              <Pencil size={12} />
+            </button>
+          </div>
+          {projectExpanded && (
+            <div className="file-list">
+              {fileNames.map((name) => (
+                <div
+                  key={name}
+                  className={`file-row ${workspace.activeFile === name ? "file-row-active" : ""}`}
+                >
+                  <button
+                    className="file-open"
+                    onClick={() => selectFile(name)}
+                  >
+                    <FileCode2 size={15} className="python-file-icon" />
+                    <span>{name}</span>
+                    {workspace.activeFile === name && (
+                      <span className="file-active-dot" />
+                    )}
+                  </button>
+                  <button
+                    className="file-rename"
+                    onClick={() => renameFile(name)}
+                    aria-label={`Rename ${name}`}
+                    title={`Rename ${name}`}
+                  >
+                    <Pencil size={12} />
+                  </button>
+                  <button
+                    className="file-delete"
+                    onClick={() => deleteFile(name)}
+                    aria-label={`Delete ${name}`}
+                    title={`Delete ${name}`}
+                    disabled={fileNames.length <= 1}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+              <button className="add-file-row" onClick={createFile}>
+                <Plus size={14} />
+                <span>New file</span>
+              </button>
+            </div>
+          )}
           <div className="explorer-bottom">
-            <div className="starter-caption"><span>WORKSPACE FILES</span><span className="starter-count">{fileNames.length}</span></div>
-            <div className="starter-note">Files auto-save in this browser. Add, edit, download, or remove them as you work.</div>
-            <button className="package-shortcut-card" onClick={() => setPackageManagerOpen(true)}><span className="runtime-card-icon"><Package size={15} /></span><span className="runtime-copy"><strong>Python packages</strong><span>{packages.length ? `${packages.length} added · click to manage` : "Add compatible packages"}</span></span><ChevronDown size={13} /></button>
-            <div className="runtime-card"><div className="runtime-card-icon"><Zap size={15} /></div><div className="runtime-copy"><strong>Python in browser</strong><span>{runtimeReady ? "Runtime ready · Python 3.12" : "WebAssembly · no setup"}</span></div><span className={`runtime-status ${runtimeReady ? "runtime-status-ready" : ""}`} /></div>
+            <div className="starter-caption">
+              <span>WORKSPACE FILES</span>
+              <span className="starter-count">{fileNames.length}</span>
+            </div>
+            <div className="starter-note">
+              Files auto-save in this browser. Add, edit, download, or remove
+              them as you work.
+            </div>
+            <button
+              className="package-shortcut-card"
+              onClick={() => setPackageManagerOpen(true)}
+            >
+              <span className="runtime-card-icon">
+                <Package size={15} />
+              </span>
+              <span className="runtime-copy">
+                <strong>Python packages</strong>
+                <span>
+                  {packages.length
+                    ? `${packages.length} added · click to manage`
+                    : "Add compatible packages"}
+                </span>
+              </span>
+              <ChevronDown size={13} />
+            </button>
+            <div className="runtime-card">
+              <div className="runtime-card-icon">
+                <Zap size={15} />
+              </div>
+              <div className="runtime-copy">
+                <strong>Python + C runtimes</strong>
+                <span>
+                  {runtimeReady
+                    ? "Python 3.12 ready · C GCC on demand"
+                    : "Python WebAssembly · C compiler on demand"}
+                </span>
+              </div>
+              <span
+                className={`runtime-status ${runtimeReady ? "runtime-status-ready" : ""}`}
+              />
+            </div>
+            {Object.keys(compiledArtifacts).length > 0 && (
+              <div className="runtime-card">
+                <div className="runtime-card-icon">
+                  <Check size={15} />
+                </div>
+                <div className="runtime-copy">
+                  <strong>Compiled files</strong>
+                  <span>{Object.keys(compiledArtifacts).join(", ")}</span>
+                </div>
+              </div>
+            )}
           </div>
         </aside>
 
         <main className="workspace-main">
-          <div className="editor-tabs-row" role="tablist" aria-label="Open Python files">
-            {openFiles.map((name) => <div className={`editor-tab ${workspace.activeFile === name ? "editor-tab-active" : ""}`} key={name}>
-              <button className="editor-tab-select" role="tab" aria-selected={workspace.activeFile === name} onClick={() => selectFile(name)}><FileCode2 size={15} className="python-file-icon" /><span>{name}</span></button>
-              <button className="editor-tab-close" onClick={() => closeFileTab(name)} aria-label={`Close ${name}`} title={`Close ${name}`}><X size={12} /></button>
-            </div>)}
-            {!openFiles.length && <span className="editor-tabs-empty">No open files</span>}
+          <div
+            className="editor-tabs-row"
+            role="tablist"
+            aria-label="Open Python files"
+          >
+            {openFiles.map((name) => (
+              <div
+                className={`editor-tab ${workspace.activeFile === name ? "editor-tab-active" : ""}`}
+                key={name}
+              >
+                <button
+                  className="editor-tab-select"
+                  role="tab"
+                  aria-selected={workspace.activeFile === name}
+                  onClick={() => selectFile(name)}
+                >
+                  <FileCode2 size={15} className="python-file-icon" />
+                  <span>{name}</span>
+                </button>
+                <button
+                  className="editor-tab-close"
+                  onClick={() => closeFileTab(name)}
+                  aria-label={`Close ${name}`}
+                  title={`Close ${name}`}
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            ))}
+            {!openFiles.length && (
+              <span className="editor-tabs-empty">No open files</span>
+            )}
           </div>
 
           <section className="editor-region" aria-label="Python code editor">
-            {searchOpen && <div className="search-panel">
-              <div className="search-row"><Search size={15} /><input className="search-input" value={searchQuery} onChange={(event) => { setSearchQuery(event.target.value); setSearchIndex(0); }} placeholder="Find in file" autoComplete="off" /><span className="search-count">{searchQuery ? `${searchMatches.length ? searchIndex + 1 : 0}/${searchMatches.length}` : ""}</span><button onClick={() => findNext(-1)} disabled={!searchMatches.length} title="Previous match">↑</button><button onClick={() => findNext()} disabled={!searchMatches.length} title="Next match">↓</button></div>
-              <div className="search-row replace-row"><span className="replace-glyph">↳</span><input className="replace-input" value={replaceQuery} onChange={(event) => setReplaceQuery(event.target.value)} placeholder="Replace with" autoComplete="off" /><button onClick={replaceCurrent} disabled={!searchMatches.length}>Replace</button><button onClick={replaceAll} disabled={!searchMatches.length}>All</button><button onClick={() => setSearchOpen(false)} title="Close search"><X size={14} /></button></div>
-            </div>}
-            {workspace.activeFile && workspace.files[workspace.activeFile] !== undefined ? <CodeEditor value={activeCode} onChange={updateCode} onRun={runCode} onCursorChange={(line, column) => setCursorPosition({ line, column })} fileName={workspace.activeFile} /> : <div className="editor-no-file">No file open. Choose one in Explorer or create a Python file.</div>}
-            {workspace.activeFile && <div className="editor-hint"><span className="hint-key">Ctrl</span><span className="hint-key">←</span><span>to run</span><span className="hint-separator">·</span><span>Ctrl+S saves</span></div>}
+            {searchOpen && (
+              <div className="search-panel">
+                <div className="search-row">
+                  <Search size={15} />
+                  <input
+                    className="search-input"
+                    value={searchQuery}
+                    onChange={(event) => {
+                      setSearchQuery(event.target.value);
+                      setSearchIndex(0);
+                    }}
+                    placeholder="Find in file"
+                    autoComplete="off"
+                  />
+                  <span className="search-count">
+                    {searchQuery
+                      ? `${searchMatches.length ? searchIndex + 1 : 0}/${searchMatches.length}`
+                      : ""}
+                  </span>
+                  <button
+                    onClick={() => findNext(-1)}
+                    disabled={!searchMatches.length}
+                    title="Previous match"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    onClick={() => findNext()}
+                    disabled={!searchMatches.length}
+                    title="Next match"
+                  >
+                    ↓
+                  </button>
+                </div>
+                <div className="search-row replace-row">
+                  <span className="replace-glyph">↳</span>
+                  <input
+                    className="replace-input"
+                    value={replaceQuery}
+                    onChange={(event) => setReplaceQuery(event.target.value)}
+                    placeholder="Replace with"
+                    autoComplete="off"
+                  />
+                  <button
+                    onClick={replaceCurrent}
+                    disabled={!searchMatches.length}
+                  >
+                    Replace
+                  </button>
+                  <button onClick={replaceAll} disabled={!searchMatches.length}>
+                    All
+                  </button>
+                  <button
+                    onClick={() => setSearchOpen(false)}
+                    title="Close search"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              </div>
+            )}
+            {workspace.activeFile &&
+            workspace.files[workspace.activeFile] !== undefined ? (
+              <CodeEditor
+                value={activeCode}
+                onChange={updateCode}
+                onRun={runCode}
+                onCursorChange={(line, column) =>
+                  setCursorPosition({ line, column })
+                }
+                fileName={workspace.activeFile}
+              />
+            ) : (
+              <div className="editor-no-file">
+                No file open. Choose one in Explorer or create a Python file.
+              </div>
+            )}
+            {workspace.activeFile && (
+              <div className="editor-hint">
+                <span className="hint-key">Ctrl</span>
+                <span className="hint-key">←</span>
+                <span>to run</span>
+                <span className="hint-separator">·</span>
+                <span>Ctrl+S saves</span>
+              </div>
+            )}
           </section>
 
-          {terminalVisible && <section className="terminal-panel" aria-label="Terminal">
-            <div className="terminal-topbar">
-              <div className="terminal-tabs">
-                <button className={`terminal-tab ${activePanel === "terminal" ? "terminal-tab-active" : ""}`} onClick={() => setActivePanel("terminal")}><TerminalSquare size={14} />Terminal</button>
-                <button className={`terminal-tab ${activePanel === "problems" ? "terminal-tab-active" : ""}`} onClick={() => setActivePanel("problems")}><AlertCircle size={14} />Problems{hasProblems && <span className="problem-count">1</span>}</button>
+          {terminalVisible && (
+            <section className="terminal-panel" aria-label="Terminal">
+              <div className="terminal-topbar">
+                <div className="terminal-tabs">
+                  <button
+                    className={`terminal-tab ${activePanel === "terminal" ? "terminal-tab-active" : ""}`}
+                    onClick={() => setActivePanel("terminal")}
+                  >
+                    <TerminalSquare size={14} />
+                    Terminal
+                  </button>
+                  <button
+                    className={`terminal-tab ${activePanel === "problems" ? "terminal-tab-active" : ""}`}
+                    onClick={() => setActivePanel("problems")}
+                  >
+                    <AlertCircle size={14} />
+                    Problems
+                    {hasProblems && <span className="problem-count">1</span>}
+                  </button>
+                </div>
+                <div className="terminal-actions">
+                  <span className="terminal-label">
+                    {activePanel === "terminal" ? "OUTPUT" : "DIAGNOSTICS"}
+                  </span>
+                  <button
+                    className="subtle-icon"
+                    onClick={handleClear}
+                    title="Clear output"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                  <button
+                    className="subtle-icon"
+                    onClick={() => setTerminalVisible(false)}
+                    title="Hide terminal · Ctrl+~"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
               </div>
-              <div className="terminal-actions"><span className="terminal-label">{activePanel === "terminal" ? "OUTPUT" : "DIAGNOSTICS"}</span><button className="subtle-icon" onClick={handleClear} title="Clear output"><Trash2 size={14} /></button><button className="subtle-icon" onClick={() => setTerminalVisible(false)} title="Hide terminal · Ctrl+~"><X size={15} /></button></div>
-            </div>
-            {pendingInputPrompts ? <div className="terminal-input-row"><span className="terminal-input-label">{pendingInputPrompts[pendingInputIndex] ?? "Input"}</span><input value={pendingInputValue} onChange={(event) => setPendingInputValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); submitPythonInput(); } }} aria-label="Python input" placeholder="Type a value and press Enter" autoFocus autoComplete="off" /></div> : <div className="terminal-command-row"><span className="terminal-command-prompt">❯</span><input value={commandInput} onChange={(event) => setCommandInput(event.target.value)} onKeyDown={(event) => {
-              if (event.key === "Enter") { event.preventDefault(); submitTerminalCommand(commandInput); }
-              if (event.key === "ArrowUp" && commandHistory.length) { event.preventDefault(); const next = Math.max(0, historyIndex < 0 ? commandHistory.length - 1 : historyIndex - 1); setHistoryIndex(next); setCommandInput(commandHistory[next]); }
-              if (event.key === "ArrowDown" && historyIndex >= 0) { event.preventDefault(); const next = historyIndex + 1; if (next >= commandHistory.length) { setHistoryIndex(-1); setCommandInput(""); } else { setHistoryIndex(next); setCommandInput(commandHistory[next]); } }
-            }} aria-label="Terminal command" placeholder="Type a command here · run to execute active file" autoComplete="off" autoCapitalize="off" spellCheck={false} /><span className="terminal-command-hint">Enter ↵</span></div>}
-            <div className="terminal-content" ref={outputRef}>
-              {activePanel === "problems" ? (
-                hasProblems ? <div className="problem-empty"><AlertCircle size={15} />{errorSummary}</div> : <div className="problem-empty"><Check size={15} />No problems detected</div>
-              ) : consoleLines.length ? (
-                <div className="output-lines">{consoleLines.map((line) => <div key={line.id} className={`output-line output-${line.kind}`}>{line.kind === "command" && <span className="prompt-chevron">›</span>}{line.text}</div>)}{runState === "loading" && <div className="output-line output-system"><span className="terminal-spinner" />Preparing Python and workspace packages…</div>}{runState === "running" && <div className="output-line output-system"><span className="terminal-spinner" />Running your program…</div>}</div>
-              ) : null}
-            </div>
-            <div className="terminal-status"><span className="terminal-status-dot" />{runState === "loading" ? "Preparing runtime" : runState === "running" ? "Executing" : runState === "waiting-input" ? "Waiting for input" : runState === "error" ? "Finished with errors" : runState === "done" ? "Process finished" : packageBusy ? "Installing package" : "Terminal ready"}<span className="terminal-status-spacer" /><Clock3 size={12} /><span>{runtimeReady ? "Python 3.12 · WebAssembly" : "Python 3.12 · first run downloads runtime"}</span></div>
-          </section>}
+              {pendingInputPrompts ? (
+                <div className="terminal-input-row">
+                  <span className="terminal-input-label">
+                    {pendingInputPrompts[pendingInputIndex] ?? "Input"}
+                  </span>
+                  <input
+                    value={pendingInputValue}
+                    onChange={(event) =>
+                      setPendingInputValue(event.target.value)
+                    }
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        submitPythonInput();
+                      }
+                    }}
+                    aria-label="Python input"
+                    placeholder="Type a value and press Enter"
+                    autoFocus
+                    autoComplete="off"
+                  />
+                </div>
+              ) : (
+                <div className="terminal-command-row">
+                  <span className="terminal-command-prompt">❯</span>
+                  <input
+                    value={commandInput}
+                    onChange={(event) => setCommandInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        submitTerminalCommand(commandInput);
+                      }
+                      if (event.key === "ArrowUp" && commandHistory.length) {
+                        event.preventDefault();
+                        const next = Math.max(
+                          0,
+                          historyIndex < 0
+                            ? commandHistory.length - 1
+                            : historyIndex - 1,
+                        );
+                        setHistoryIndex(next);
+                        setCommandInput(commandHistory[next]);
+                      }
+                      if (event.key === "ArrowDown" && historyIndex >= 0) {
+                        event.preventDefault();
+                        const next = historyIndex + 1;
+                        if (next >= commandHistory.length) {
+                          setHistoryIndex(-1);
+                          setCommandInput("");
+                        } else {
+                          setHistoryIndex(next);
+                          setCommandInput(commandHistory[next]);
+                        }
+                      }
+                    }}
+                    aria-label="Terminal command"
+                    placeholder="Type a command here · run to execute active file"
+                    autoComplete="off"
+                    autoCapitalize="off"
+                    spellCheck={false}
+                  />
+                  <span className="terminal-command-hint">Enter ↵</span>
+                </div>
+              )}
+              <div className="terminal-content" ref={outputRef}>
+                {activePanel === "problems" ? (
+                  hasProblems ? (
+                    <div className="problem-empty">
+                      <AlertCircle size={15} />
+                      {errorSummary}
+                    </div>
+                  ) : (
+                    <div className="problem-empty">
+                      <Check size={15} />
+                      No problems detected
+                    </div>
+                  )
+                ) : consoleLines.length ? (
+                  <div className="output-lines">
+                    {consoleLines.map((line) => (
+                      <div
+                        key={line.id}
+                        className={`output-line output-${line.kind}`}
+                      >
+                        {line.kind === "command" && (
+                          <span className="prompt-chevron">›</span>
+                        )}
+                        {line.text}
+                      </div>
+                    ))}
+                    {runState === "loading" && (
+                      <div className="output-line output-system">
+                        <span className="terminal-spinner" />
+                        Preparing Python and workspace packages…
+                      </div>
+                    )}
+                    {runState === "running" && (
+                      <div className="output-line output-system">
+                        <span className="terminal-spinner" />
+                        Running your program…
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+              <div className="terminal-status">
+                <span className="terminal-status-dot" />
+                {runState === "loading"
+                  ? "Preparing runtime"
+                  : runState === "running"
+                    ? "Executing"
+                    : runState === "waiting-input"
+                      ? "Waiting for input"
+                      : runState === "error"
+                        ? "Finished with errors"
+                        : runState === "done"
+                          ? "Process finished"
+                          : packageBusy
+                            ? "Installing package"
+                            : "Terminal ready"}
+                <span className="terminal-status-spacer" />
+                <Clock3 size={12} />
+                <span>
+                  {workspace.activeFile.endsWith(".c")
+                    ? C_COMPILER_LABEL
+                    : runtimeReady
+                      ? "Python 3.12 · WebAssembly"
+                      : "Python 3.12 · first run downloads runtime"}
+                </span>
+              </div>
+            </section>
+          )}
 
-          <footer className="statusbar"><div className="status-left"><span className="status-branch"><Code2 size={13} />main</span><span><Circle size={10} />{fileNames.length}</span><span><AlertCircle size={12} />{hasProblems ? "1" : "0"}</span></div><div className="status-right"><span>Ln {cursorPosition.line}, Col {cursorPosition.column}</span><span>Spaces: 4</span><span>UTF-8</span><span>Python 3</span><button className="status-terminal-toggle" onClick={() => setTerminalVisible((visible) => !visible)}><TerminalSquare size={12} />{terminalVisible ? "Hide terminal" : "Show terminal"} · Ctrl+~</button><span className="status-cloud"><Zap size={12} />Browser runtime</span></div></footer>
+          <footer className="statusbar">
+            <div className="status-left">
+              <span className="status-branch">
+                <Code2 size={13} />
+                main
+              </span>
+              <span>
+                <Circle size={10} />
+                {fileNames.length}
+              </span>
+              <span>
+                <AlertCircle size={12} />
+                {hasProblems ? "1" : "0"}
+              </span>
+            </div>
+            <div className="status-right">
+              <span>
+                Ln {cursorPosition.line}, Col {cursorPosition.column}
+              </span>
+              <span>Spaces: 4</span>
+              <span>UTF-8</span>
+              <span>
+                {workspace.activeFile.endsWith(".c") ? "C17" : "Python 3"}
+              </span>
+              <button
+                className="status-terminal-toggle"
+                onClick={() => setTerminalVisible((visible) => !visible)}
+              >
+                <TerminalSquare size={12} />
+                {terminalVisible ? "Hide terminal" : "Show terminal"} · Ctrl+~
+              </button>
+              <span className="status-cloud">
+                <Zap size={12} />
+                Browser runtime
+              </span>
+            </div>
+          </footer>
         </main>
       </div>
 
-      <PackageManager open={packageManagerOpen} packages={packages} statuses={packageStatuses} onInstall={installPackage} onRemove={removePackage} onClose={() => setPackageManagerOpen(false)} />
+      <PackageManager
+        open={packageManagerOpen}
+        packages={packages}
+        statuses={packageStatuses}
+        onInstall={installPackage}
+        onRemove={removePackage}
+        onClose={() => setPackageManagerOpen(false)}
+      />
     </div>
   );
 }
