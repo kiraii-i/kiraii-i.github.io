@@ -498,3 +498,74 @@ button:focus-visible, textarea:focus-visible { outline: 1px solid rgba(0, 122, 2
 .terminal-input-row { display: flex; align-items: center; gap: 9px; padding: 8px 12px; border-bottom: 1px solid var(--border, #29313d); background: var(--panel, #20242b); }
 .terminal-input-label { color: #7dd3fc; font-size: 12px; white-space: nowrap; }
 .terminal-input-row input { min-width: 0; flex: 1; border: 0; outline: 0; color: var(--text, #d8dee9); background: transparent; font: inherit; }
+
+/* Reference-match: VS Code Dark+ / black editor palette */
+.ide-shell[data-theme="dark"] {
+  --bg: #000000;
+  --panel: #0b0b0b;
+  --panel-soft: #151515;
+  --panel-raised: #252526;
+  --panel-activity: #000000;
+  --panel-explorer: #0b0b0b;
+  --border: #2b2b2b;
+  --border-soft: #1f1f1f;
+  --text: #d4d4d4;
+  --muted: #b8b8b8;
+  --faint: #858585;
+  --green: #007acc;
+  --green-dim: #1f1f1f;
+  --blue: #9cdcfe;
+  --accent-strong: #007acc;
+  --statusbar: #007acc;
+  --status-text: #ffffff;
+  --syntax-comment: #6a9955;
+  --syntax-string: #ce9178;
+  --syntax-number: #b5cea8;
+  --syntax-keyword: #c586c0;
+  --syntax-name: #9cdcfe;
+  --syntax-operator: #d4d4d4;
+  --syntax-function: #dcdcaa;
+  --syntax-builtin: #4ec9b0;
+  --selection: #264f78;
+  --error: #f14c4c;
+  --result: #dcdcaa;
+}
+.ide-shell[data-theme="dark"] .topbar { background: #0b0b0b; border-bottom-color: #202020; }
+.ide-shell[data-theme="dark"] .activity-bar { background: #000; border-right-color: #202020; }
+.ide-shell[data-theme="dark"] .explorer { background: #0b0b0b; border-right-color: #2b2b2b; }
+.ide-shell[data-theme="dark"] .workspace-main,
+.ide-shell[data-theme="dark"] .editor-region,
+.ide-shell[data-theme="dark"] .code-editor,
+.ide-shell[data-theme="dark"] .code-gutter-clip { background: #000; }
+.ide-shell[data-theme="dark"] .editor-tabs-row { background: #0b0b0b; border-bottom-color: #2b2b2b; }
+.ide-shell[data-theme="dark"] .editor-tab { background: #000; color: #d4d4d4; border-right-color: #2b2b2b; }
+.ide-shell[data-theme="dark"] .editor-tab-active { background: #000; }
+.ide-shell[data-theme="dark"] .highlight-line-active { background: #151515; }
+.ide-shell[data-theme="dark"] .code-highlight,
+.ide-shell[data-theme="dark"] .code-textarea { font-size: 13px; line-height: 26px; }
+.ide-shell[data-theme="dark"] .code-highlight { color: #d4d4d4; }
+.ide-shell[data-theme="dark"] .code-textarea { color: transparent; -webkit-text-fill-color: transparent; caret-color: #aeafad; }
+.ide-shell[data-theme="dark"] .line-number { color: #858585; }
+.ide-shell[data-theme="dark"] .line-number-active { color: #c6c6c6; }
+.ide-shell[data-theme="dark"] .syntax-comment { color: #6a9955; font-style: italic; }
+.ide-shell[data-theme="dark"] .syntax-string { color: #ce9178; }
+.ide-shell[data-theme="dark"] .syntax-number { color: #b5cea8; }
+.ide-shell[data-theme="dark"] .syntax-keyword { color: #c586c0; }
+.ide-shell[data-theme="dark"] .syntax-name { color: #9cdcfe; }
+.ide-shell[data-theme="dark"] .syntax-function { color: #dcdcaa; }
+.ide-shell[data-theme="dark"] .syntax-builtin { color: #4ec9b0; }
+.ide-shell[data-theme="dark"] .syntax-operator { color: #d4d4d4; }
+.ide-shell[data-theme="dark"] .python-file-icon { color: #ffd43b; }
+.ide-shell[data-theme="dark"] .file-open { color: #d4d4d4; }
+.ide-shell[data-theme="dark"] .file-row-active { background: #1f1f1f; }
+.ide-shell[data-theme="dark"] .file-row:hover,
+.ide-shell[data-theme="dark"] .project-heading:hover,
+.ide-shell[data-theme="dark"] .add-file-row:hover { background: #1f1f1f; }
+.ide-shell[data-theme="dark"] .terminal-panel { background: #000; border-top-color: #2b2b2b; }
+.ide-shell[data-theme="dark"] .terminal-topbar { background: #0b0b0b; border-bottom-color: #2b2b2b; }
+.ide-shell[data-theme="dark"] .terminal-command-row { background: #000; }
+.ide-shell[data-theme="dark"] .statusbar { background: #007acc; }
+.ide-shell[data-theme="dark"] .completion-kind-keyword { color: #c586c0; }
+.ide-shell[data-theme="dark"] .completion-kind-built-in { color: #4ec9b0; }
+.ide-shell[data-theme="dark"] .completion-kind-function,
+.ide-shell[data-theme="dark"] .completion-kind-method { color: #dcdcaa; }

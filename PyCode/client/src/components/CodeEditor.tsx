@@ -23,11 +23,13 @@ const builtins = [
 const commonMethods = ["append", "capitalize", "clear", "copy", "count", "extend", "find", "format", "get", "index", "insert", "items", "join", "keys", "lower", "pop", "remove", "replace", "reverse", "setdefault", "sort", "split", "strip", "title", "update", "upper", "values"];
 const keywordDescriptions: Record<string, string> = { def: "define a function", class: "define a class", for: "start a for loop", if: "conditional block", elif: "additional condition", else: "fallback branch", while: "start a while loop", try: "exception handling", except: "handle an exception", return: "return a value", import: "import a module", from: "import from a module", with: "context manager", async: "asynchronous code", await: "wait for an async result" };
 
-function tokenClass(token: string) {
+function tokenClass(token: string, isCall = false) {
   if (token.startsWith("#")) return "syntax-comment";
   if (/^(?:f|r|b|u)?["']/.test(token)) return "syntax-string";
   if (/^\d/.test(token)) return "syntax-number";
   if (keywords.has(token)) return "syntax-keyword";
+  if (builtins.includes(token)) return "syntax-builtin";
+  if (isCall) return "syntax-function";
   if (/^[A-Za-z_]\w*$/.test(token)) return "syntax-name";
   return "syntax-operator";
 }
@@ -39,7 +41,8 @@ function highlightLine(line: string): ReactNode[] | string {
     const token = match[0];
     const start = match.index ?? 0;
     if (start > cursor) result.push(line.slice(cursor, start));
-    result.push(<span className={tokenClass(token)} key={`${start}-${token}`}>{token}</span>);
+    const isCall = /^[A-Za-z_]\w*$/.test(token) && /^\s*\(/.test(line.slice(start + token.length));
+    result.push(<span className={tokenClass(token, isCall)} key={`${start}-${token}`}>{token}</span>);
     cursor = start + token.length;
   }
   if (cursor < line.length) result.push(line.slice(cursor));
