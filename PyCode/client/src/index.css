@@ -632,3 +632,22 @@ button:focus-visible, textarea:focus-visible { outline: 1px solid rgba(0, 122, 2
 .ide-shell[data-theme="dark"] .save-dot { background: #cccccc; box-shadow: none; }
 .ide-shell[data-theme="dark"] .runtime-card-icon { background: #1e1e1e; }
 .ide-shell[data-theme="dark"] .statusbar { background: #007acc; color: #fff; }
+
+/* Fix regressions from the final palette pass */
+.ide-shell[data-theme="dark"] .explorer.explorer-closed {
+  width: 0 !important;
+  flex-basis: 0 !important;
+  border-right: 0 !important;
+  overflow: hidden;
+}
+.ide-shell[data-theme="dark"] .code-textarea {
+  background: transparent !important;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+}
+.ide-shell[data-theme="dark"] .code-highlight {
+  z-index: 1;
+  background: transparent !important;
+  color: #d4d4d4 !important;
+}
+.ide-shell[data-theme="dark"] .code-textarea { z-index: 2; }
