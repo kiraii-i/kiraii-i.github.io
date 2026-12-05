@@ -658,14 +658,14 @@ button:focus-visible, textarea:focus-visible { outline: 1px solid rgba(0, 122, 2
 /* DevLab palette: the same semantic syntax colors in both themes. */
 .ide-shell[data-theme="dark"],
 .ide-shell[data-theme="light"] {
-  --syntax-comment: #7f8c8d;
-  --syntax-string: #d19a66;
-  --syntax-number: #e5a34b;
-  --syntax-keyword: #e06c75;
-  --syntax-name: #61afef;
-  --syntax-operator: #abb2bf;
-  --syntax-function: #c678dd;
-  --syntax-builtin: #56b6c2;
+  --syntax-comment: #7ee787;
+  --syntax-string: #ffd866;
+  --syntax-number: #ff9f43;
+  --syntax-keyword: #ff5c8a;
+  --syntax-name: #62b0ff;
+  --syntax-operator: #d5d9e0;
+  --syntax-function: #c792ea;
+  --syntax-builtin: #36d7b7;
   --file-logo-dot: #ffffff;
 }
 .ide-shell[data-theme] .syntax-comment { color: var(--syntax-comment); }
@@ -677,8 +677,9 @@ button:focus-visible, textarea:focus-visible { outline: 1px solid rgba(0, 122, 2
 .ide-shell[data-theme] .syntax-function { color: var(--syntax-function); }
 .ide-shell[data-theme] .syntax-builtin { color: var(--syntax-builtin); }
 .language-file-icon { width: 17px; height: 17px; flex: 0 0 17px; display: block; }
-.python-file-icon { color: #3776ab; }
-.c-file-icon { color: #659ad2; }
+.python-file-icon { color: #3776ab; filter: drop-shadow(0 0 2px #ffd43b88); }
+.c-file-icon { color: #9bd4ff; filter: drop-shadow(0 0 3px #9bd4ff88); }
 .brand-copy { display: flex; align-items: baseline; gap: 7px; }
 .brand-logo { color: #61afef; font: 700 13px/1 var(--font-code); letter-spacing: -2px; }
 .brand-tagline { color: var(--muted); font: 9px var(--font-code); letter-spacing: .25px; }
+.taskbar-devlab-logo { color: #ffd866; font: 700 10px/1 var(--font-code); letter-spacing: -1px; text-shadow: 0 0 7px #c792ea99; }
