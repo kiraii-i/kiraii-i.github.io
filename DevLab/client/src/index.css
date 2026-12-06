@@ -666,22 +666,34 @@ button:focus-visible, textarea:focus-visible { outline: 1px solid rgba(0, 122, 2
 .ide-shell[data-theme="dark"] .code-highlight {
   z-index: 1;
   background: transparent !important;
-  color: #d4d4d4 !important;
+  color: var(--text) !important;
 }
 .ide-shell[data-theme="dark"] .code-textarea { z-index: 2; }
 
-/* Screenshot-matched semantic syntax colors shared by both themes. */
-.ide-shell[data-theme="dark"],
-.ide-shell[data-theme="light"] {
-  --syntax-comment: #a4f4bc;
-  --syntax-string: #f4fca4;
-  --syntax-number: #e4c48c;
-  --syntax-keyword: #bc5c74;
-  --syntax-name: #94dcec;
-  --syntax-operator: #d5d9e0;
-  --syntax-function: #b464b4;
-  --syntax-builtin: #6bcdb7;
+/* Semantic code colors: user-specified palette for dark, accessible companion palette for light. */
+.ide-shell[data-theme="dark"] {
+  --text: #DCDEDF;
+  --syntax-comment: #A1D88A;
+  --syntax-string: #F6B750;
+  --syntax-number: #FF9F43;
+  --syntax-keyword: #DA3F45;
+  --syntax-name: #0A9DBB;
+  --syntax-operator: #DCDEDF;
+  --syntax-function: #C792EA;
+  --syntax-builtin: #68C15A;
   --file-logo-dot: #ffffff;
+}
+.ide-shell[data-theme="light"] {
+  --text: #1D2430;
+  --syntax-comment: #4F7A45;
+  --syntax-string: #8A5A00;
+  --syntax-number: #B54708;
+  --syntax-keyword: #B4232F;
+  --syntax-name: #075985;
+  --syntax-operator: #242A33;
+  --syntax-function: #6E45A6;
+  --syntax-builtin: #237A40;
+  --file-logo-dot: #263238;
 }
 .ide-shell[data-theme] .syntax-comment { color: var(--syntax-comment); }
 .ide-shell[data-theme] .syntax-string { color: var(--syntax-string); }
@@ -691,6 +703,10 @@ button:focus-visible, textarea:focus-visible { outline: 1px solid rgba(0, 122, 2
 .ide-shell[data-theme] .syntax-operator { color: var(--syntax-operator); }
 .ide-shell[data-theme] .syntax-function { color: var(--syntax-function); }
 .ide-shell[data-theme] .syntax-builtin { color: var(--syntax-builtin); }
+.ide-shell[data-theme] .completion-kind-keyword { color: var(--syntax-keyword); }
+.ide-shell[data-theme] .completion-kind-built-in { color: var(--syntax-builtin); }
+.ide-shell[data-theme] .completion-kind-function,
+.ide-shell[data-theme] .completion-kind-method { color: var(--syntax-function); }
 .language-file-icon { width: 17px; height: 17px; flex: 0 0 17px; display: block; object-fit: contain; }
 .python-file-icon { filter: none; }
 .c-file-icon { filter: drop-shadow(0 0 1px #0006); }
