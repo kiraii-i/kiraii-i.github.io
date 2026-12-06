@@ -1,4 +1,4 @@
-name: Deploy PyCove to GitHub Pages
+name: Deploy DevLab to GitHub Pages
 
 on:
   push:
@@ -25,7 +25,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: PyCode
+        working-directory: DevLab
 
     steps:
       - name: Checkout
@@ -51,7 +51,7 @@ jobs:
       - name: Upload website
         uses: actions/upload-pages-artifact@v3
         with:
-          path: PyCode/dist/public
+          path: DevLab/dist/public
 
       - name: Deploy
         id: deployment

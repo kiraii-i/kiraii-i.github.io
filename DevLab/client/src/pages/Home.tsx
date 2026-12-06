@@ -32,8 +32,16 @@ import {
 import { strToU8, zipSync } from "fflate";
 import CodeEditor from "@/components/CodeEditor";
 import PackageManager from "@/components/PackageManager";
-import { createPythonWorker, type PackageStatus } from "@/lib/pythonRuntime";
-import { compileAndRunC, C_COMPILER_LABEL } from "@/lib/cRuntime";
+import {
+  createPythonWorker,
+  packageIdentity,
+  type PackageStatus,
+} from "@/lib/pythonRuntime";
+import {
+  compileAndRunC,
+  C_COMPILER_LABEL,
+  C_LIBRARY_CATALOG,
+} from "@/lib/cRuntime";
 
 type WorkspaceFiles = Record<string, string>;
 type OutputKind = "command" | "stdout" | "stderr" | "result" | "system";
@@ -42,10 +50,17 @@ type RunState =
   "idle" | "loading" | "running" | "waiting-input" | "done" | "error";
 type ThemeKey = "dark" | "light";
 
-const STORAGE_KEY = "pycode.workspace.v2";
-const PACKAGES_KEY = "pycode.packages.v2";
-const THEME_KEY = "pycode.theme.v2";
-const PROJECT_NAME_KEY = "pycode.project-name.v2";
+const STORAGE_KEY = "devlab.workspace.v3";
+const PACKAGES_KEY = "devlab.python-packages.v1";
+const C_LIBRARIES_KEY = "devlab.c-libraries.v1";
+const THEME_KEY = "devlab.theme.v3";
+const PROJECT_NAME_KEY = "devlab.project-name.v3";
+const LEGACY_STORAGE_KEYS = {
+  workspace: "pycode.workspace.v2",
+  packages: "pycode.packages.v2",
+  theme: "pycode.theme.v2",
+  projectName: "pycode.project-name.v2",
+};
 const themes: { id: ThemeKey; label: string }[] = [
   { id: "dark", label: "Dark" },
   { id: "light", label: "Light" },
@@ -55,11 +70,27 @@ const starterFiles: WorkspaceFiles = {
   "main.c": `#include <stdio.h>\n\nint main(void) {\n    printf("Hello from C!\\n");\n    return 0;\n}\n`,
 };
 
+function readMigratedStorage(key: string, legacyKey?: string) {
+  try {
+    const current = window.localStorage.getItem(key);
+    if (current !== null) return current;
+    if (!legacyKey) return null;
+    const legacy = window.localStorage.getItem(legacyKey);
+    if (legacy !== null) window.localStorage.setItem(key, legacy);
+    return legacy;
+  } catch {
+    return null;
+  }
+}
+
 function readSavedWorkspace(): { files: WorkspaceFiles; activeFile: string } {
   if (typeof window === "undefined")
     return { files: starterFiles, activeFile: "main.py" };
   try {
-    const saved = window.localStorage.getItem(STORAGE_KEY);
+    const saved = readMigratedStorage(
+      STORAGE_KEY,
+      LEGACY_STORAGE_KEYS.workspace,
+    );
     if (saved) {
       const parsed = JSON.parse(saved) as {
         files?: WorkspaceFiles;
@@ -85,7 +116,10 @@ function readSavedWorkspace(): { files: WorkspaceFiles; activeFile: string } {
 
 function readSavedPackages(): string[] {
   try {
-    const saved = window.localStorage.getItem(PACKAGES_KEY);
+    const saved = readMigratedStorage(
+      PACKAGES_KEY,
+      LEGACY_STORAGE_KEYS.packages,
+    );
     const parsed = saved ? JSON.parse(saved) : [];
     return Array.isArray(parsed)
       ? parsed.filter((item): item is string => typeof item === "string")
@@ -95,9 +129,28 @@ function readSavedPackages(): string[] {
   }
 }
 
+function readSavedCLibraries(): string[] {
+  try {
+    const saved = readMigratedStorage(C_LIBRARIES_KEY);
+    const parsed = saved ? JSON.parse(saved) : [];
+    const available = new Set(C_LIBRARY_CATALOG.map((library) => library.id));
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (item): item is string =>
+            typeof item === "string" && available.has(item),
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 function readSavedTheme(): ThemeKey {
   try {
-    const saved = window.localStorage.getItem(THEME_KEY) as ThemeKey | null;
+    const saved = readMigratedStorage(
+      THEME_KEY,
+      LEGACY_STORAGE_KEYS.theme,
+    ) as ThemeKey | null;
     if (saved && themes.some((theme) => theme.id === saved)) return saved;
   } catch {
     /* Use the selected project default. */
@@ -108,7 +161,10 @@ function readSavedTheme(): ThemeKey {
 function readSavedProjectName(): string {
   if (typeof window === "undefined") return "Project";
   try {
-    const saved = window.localStorage.getItem(PROJECT_NAME_KEY)?.trim();
+    const saved = readMigratedStorage(
+      PROJECT_NAME_KEY,
+      LEGACY_STORAGE_KEYS.projectName,
+    )?.trim();
     if (saved) return saved;
   } catch {
     /* Use the default project label. */
@@ -210,6 +266,7 @@ export default function Home() {
   );
   const [projectExpanded, setProjectExpanded] = useState(true);
   const [packages, setPackages] = useState(readSavedPackages);
+  const [cLibraries, setCLibraries] = useState(readSavedCLibraries);
   const [packageStatuses, setPackageStatuses] = useState<
     Record<string, PackageStatus>
   >({});
@@ -389,7 +446,11 @@ export default function Home() {
         }));
         if (message.state === "installed") {
           setPackages((current) =>
-            current.includes(packageName) ? current : [...current, packageName],
+            current.some(
+              (item) => packageIdentity(item) === packageIdentity(packageName),
+            )
+              ? current
+              : [...current, packageName],
           );
           appendOutput(`Package ready: ${packageName}`, "system");
         }
@@ -432,6 +493,14 @@ export default function Home() {
       /* Package list remains available for this session. */
     }
   }, [packages]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(C_LIBRARIES_KEY, JSON.stringify(cLibraries));
+    } catch {
+      /* Selected C headers remain active for this browser session. */
+    }
+  }, [cLibraries]);
 
   useEffect(() => {
     try {
@@ -668,20 +737,20 @@ export default function Home() {
     setPendingInputValue("");
     workerRef.current?.dispose();
     workerRef.current = null;
+    setRuntimeReady(false);
     setRunState("idle");
-    setPackageStatuses((current) =>
-      Object.fromEntries(
-        Object.entries(current).map(([name, status]) => [
-          name,
-          status.state === "installing"
-            ? {
-                state: "error",
-                message: "Runtime stopped; try again on the next run.",
-              }
-            : status,
-        ]),
-      ),
-    );
+    setPackageStatuses((current) => {
+      const next: Record<string, PackageStatus> = {};
+      Object.entries(current).forEach(([name, status]) => {
+        if (status.state === "installing")
+          next[name] = {
+            state: "error",
+            message: "Runtime stopped; retry installation.",
+          };
+        else if (status.state === "error") next[name] = status;
+      });
+      return next;
+    });
     appendOutput("Execution stopped.", "system");
   };
 
@@ -736,7 +805,7 @@ export default function Home() {
           },
         ]);
       try {
-        const result = await compileAndRunC(code);
+        const result = await compileAndRunC(code, "", cLibraries);
         if (result.compilerOutput)
           appendOutput(result.compilerOutput, "stdout");
         if (result.compilerError) {
@@ -767,7 +836,7 @@ export default function Home() {
         setRunState("error");
       }
     },
-    [appendOutput],
+    [appendOutput, cLibraries],
   );
 
   const runCode = useCallback(
@@ -862,6 +931,28 @@ export default function Home() {
 
   const installPackage = (packageName: string) => {
     if (packageBusy || runState === "loading" || runState === "running") return;
+    const existing = packages.find(
+      (item) => packageIdentity(item) === packageIdentity(packageName),
+    );
+    if (existing && existing !== packageName) {
+      appendOutput(
+        `${existing} is already configured. Remove it before choosing another version.`,
+        "system",
+      );
+      return;
+    }
+    if (existing && packageStatuses[existing]?.state === "installing") return;
+    if (existing && packageStatuses[existing]?.state === "installed") {
+      appendOutput(`${existing} is already installed in this runtime.`, "system");
+      return;
+    }
+    setPackages((current) =>
+      current.some(
+        (item) => packageIdentity(item) === packageIdentity(packageName),
+      )
+        ? current
+        : [...current, packageName],
+    );
     setPackageStatuses((current) => ({
       ...current,
       [packageName]: {
@@ -873,12 +964,70 @@ export default function Home() {
   };
 
   const removePackage = (packageName: string) => {
-    setPackages((current) => current.filter((item) => item !== packageName));
+    if (runState === "loading" || runState === "running" || runState === "waiting-input") {
+      appendOutput("Stop the current Python run before changing packages.", "stderr");
+      return;
+    }
+    const status = packageStatuses[packageName];
+    if (status?.state === "installing") return;
+    const remaining = packages.filter((item) => item !== packageName);
+    const needsRuntimeReset = !!status && runtimeReady && !!workerRef.current;
+    if (
+      needsRuntimeReset &&
+      !window.confirm(
+        `Removing ${packageName} rebuilds the Python runtime. Python variables and session state will be cleared. Continue?`,
+      )
+    )
+      return;
+
+    setPackages(remaining);
     setPackageStatuses((current) => {
       const next = { ...current };
       delete next[packageName];
       return next;
     });
+
+    if (needsRuntimeReset) {
+      workerRef.current?.dispose();
+      workerRef.current = null;
+      setRuntimeReady(false);
+      setRunState("idle");
+      if (remaining.length) {
+        setPackageStatuses(
+          Object.fromEntries(
+            remaining.map((name) => [
+              name,
+              { state: "installing", message: "Rebuilding a clean runtime…" },
+            ]),
+          ),
+        );
+        ensureWorker().worker.postMessage({
+          type: "sync-packages",
+          packages: remaining,
+        });
+      } else {
+        setPackageStatuses({});
+      }
+      appendOutput(
+        remaining.length
+          ? `Removed ${packageName}; rebuilding the runtime with the remaining packages.`
+          : `Removed ${packageName}; the Python runtime is now clean.`,
+        "system",
+      );
+      return;
+    }
+
+    appendOutput(`Removed ${packageName} from the workspace.`, "system");
+  };
+
+  const addCLibrary = (libraryId: string) => {
+    setCLibraries((current) =>
+      current.includes(libraryId) ? current : [...current, libraryId],
+    );
+  };
+
+  const removeCLibrary = (libraryId: string) => {
+    setCLibraries((current) => current.filter((item) => item !== libraryId));
   };
 
   const submitTerminalCommand = (rawCommand: string) => {
@@ -992,7 +1141,12 @@ export default function Home() {
         );
         return;
       }
-      if (packages.includes(packageName)) {
+      if (
+        packages.some(
+          (item) => packageIdentity(item) === packageIdentity(packageName),
+        ) &&
+        !packages.some((item) => item === packageName && packageStatuses[item]?.state === "error")
+      ) {
         appendOutput(`${packageName} is already in this workspace.`, "system");
         return;
       }
@@ -1004,24 +1158,23 @@ export default function Home() {
       return;
     }
     if (commandName === "pip" && args[0]?.toLowerCase() === "uninstall") {
-      const packageName = args[1];
-      if (!packageName || !packages.includes(packageName)) {
+      const packageName = args.slice(1).join(" ");
+      const configuredPackage = packages.find(
+        (item) => packageIdentity(item) === packageIdentity(packageName),
+      );
+      if (!packageName || !configuredPackage) {
         appendOutput(
           `Package not found in this workspace: ${packageName ?? "(missing name)"}`,
           "stderr",
         );
         return;
       }
-      removePackage(packageName);
-      appendOutput(
-        `Removed ${packageName} from the workspace package list. Refresh to unload it from the current runtime.`,
-        "system",
-      );
+      removePackage(configuredPackage);
       return;
     }
     if (commandName === "help") {
       appendOutput(
-        "PyCode uses a browser-backed Python runtime, not a full OS shell. input() values are collected in the Terminal before execution. Commands: run [file.py|file.c] · make [name] · python [file.py] · pip install <package> · pip uninstall <package> · pip list · ls · pwd · cat <file> · echo <text> · clear · help",
+        "DevLab uses browser-backed Python and C runtimes, not a full OS shell. input() values are collected in the Terminal before execution. Commands: run [file.py|file.c] · make [name] · python [file.py] · pip install <package> · pip uninstall <package> · pip list · ls · pwd · cat <file> · echo <text> · clear · help",
         "stdout",
       );
       return;
@@ -1198,7 +1351,7 @@ export default function Home() {
           <button
             className="activity-button activity-python"
             onClick={() => setPackageManagerOpen(true)}
-            title="Manage Python packages"
+            title="Manage Python packages and C libraries"
           >
             <Package size={18} />
           </button>
@@ -1326,11 +1479,11 @@ export default function Home() {
                     <Package size={15} />
                   </span>
                   <span className="runtime-copy">
-                    <strong>Python packages</strong>
+                    <strong>Libraries &amp; packages</strong>
                     <span>
-                      {packages.length
-                        ? `${packages.length} added · click to manage`
-                        : "Add compatible packages"}
+                      {packages.length + cLibraries.length
+                        ? `${packages.length} Python · ${cLibraries.length} C selected`
+                        : "Manage Python and C dependencies"}
                     </span>
                   </span>
                   <ChevronDown size={13} />
@@ -1707,10 +1860,14 @@ export default function Home() {
 
       <PackageManager
         open={packageManagerOpen}
-        packages={packages}
-        statuses={packageStatuses}
-        onInstall={installPackage}
-        onRemove={removePackage}
+        pythonPackages={packages}
+        pythonStatuses={packageStatuses}
+        pythonBusy={packageBusy}
+        cLibraries={cLibraries}
+        onInstallPython={installPackage}
+        onRemovePython={removePackage}
+        onAddCLibrary={addCLibrary}
+        onRemoveCLibrary={removeCLibrary}
         onClose={() => setPackageManagerOpen(false)}
       />
     </div>
