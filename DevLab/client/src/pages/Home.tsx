@@ -5,6 +5,7 @@ import {
   Circle,
   Clock3,
   Code2,
+  Copy,
   Download,
   Files,
   FolderOpen,
@@ -55,6 +56,7 @@ const PACKAGES_KEY = "devlab.python-packages.v1";
 const C_LIBRARIES_KEY = "devlab.c-libraries.v1";
 const THEME_KEY = "devlab.theme.v3";
 const PROJECT_NAME_KEY = "devlab.project-name.v3";
+const TERMINAL_HEIGHT_KEY = "devlab.terminal-height.v1";
 const LEGACY_STORAGE_KEYS = {
   workspace: "pycode.workspace.v2",
   packages: "pycode.packages.v2",
@@ -156,6 +158,15 @@ function readSavedTheme(): ThemeKey {
     /* Use the selected project default. */
   }
   return "dark";
+}
+
+function readSavedTerminalHeight(): number {
+  try {
+    const saved = Number(window.localStorage.getItem(TERMINAL_HEIGHT_KEY));
+    return Number.isFinite(saved) && saved >= 150 && saved <= 560 ? saved : 235;
+  } catch {
+    return 235;
+  }
 }
 
 function readSavedProjectName(): string {
@@ -299,7 +310,12 @@ export default function Home() {
   const [commandInput, setCommandInput] = useState("");
   const [commandHistory, setCommandHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
+  const [terminalHeight, setTerminalHeight] = useState(readSavedTerminalHeight);
+  const [terminalFindOpen, setTerminalFindOpen] = useState(false);
+  const [terminalFindQuery, setTerminalFindQuery] = useState("");
+  const [terminalNotice, setTerminalNotice] = useState("");
   const workerRef = useRef<ReturnType<typeof createPythonWorker> | null>(null);
+  const terminalResizeStart = useRef<{ y: number; height: number } | null>(null);
   const outputId = useRef(0);
   const executionCount = useRef(0);
   const outputRef = useRef<HTMLDivElement>(null);
@@ -319,6 +335,12 @@ export default function Home() {
   const packageBusy = Object.values(packageStatuses).some(
     (status) => status.state === "installing",
   );
+  const displayedConsoleLines = useMemo(() => {
+    const query = terminalFindQuery.trim().toLocaleLowerCase();
+    return terminalFindOpen && query
+      ? consoleLines.filter((line) => line.text.toLocaleLowerCase().includes(query))
+      : consoleLines;
+  }, [consoleLines, terminalFindOpen, terminalFindQuery]);
 
   const appendOutput = useCallback((text: string, kind: OutputKind) => {
     if (!text) return;
@@ -517,6 +539,14 @@ export default function Home() {
       /* Project name remains available for this session. */
     }
   }, [projectName]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(TERMINAL_HEIGHT_KEY, String(terminalHeight));
+    } catch {
+      /* Resizing remains available for the current session. */
+    }
+  }, [terminalHeight]);
 
   useEffect(() => {
     if (outputRef.current)
@@ -1199,10 +1229,29 @@ export default function Home() {
       }
       if (modifier && event.key.toLowerCase() === "f") {
         event.preventDefault();
-        setSearchOpen(true);
-        requestAnimationFrame(() =>
-          document.querySelector<HTMLInputElement>(".search-input")?.focus(),
-        );
+        const inTerminal =
+          event.target instanceof HTMLElement &&
+          event.target.closest(".terminal-panel") !== null;
+        if (inTerminal) {
+          setTerminalFindOpen(true);
+          requestAnimationFrame(() =>
+            document.querySelector<HTMLInputElement>(".terminal-find-input")?.focus(),
+          );
+        } else {
+          setSearchOpen(true);
+          requestAnimationFrame(() =>
+            document.querySelector<HTMLInputElement>(".search-input")?.focus(),
+          );
+        }
+      }
+      if (
+        modifier &&
+        event.key.toLowerCase() === "l" &&
+        event.target instanceof HTMLElement &&
+        event.target.closest(".terminal-panel")
+      ) {
+        event.preventDefault();
+        setConsoleLines([]);
       }
       if (modifier && event.key.toLowerCase() === "h") {
         event.preventDefault();
@@ -1230,12 +1279,29 @@ export default function Home() {
       if (event.key === "Escape" && packageManagerOpen)
         setPackageManagerOpen(false);
       if (event.key === "Escape" && searchOpen) setSearchOpen(false);
+      if (event.key === "Escape" && terminalFindOpen) {
+        setTerminalFindOpen(false);
+        setTerminalFindQuery("");
+      }
     };
     window.addEventListener("keydown", handleShortcuts);
     return () => window.removeEventListener("keydown", handleShortcuts);
-  }, [packageManagerOpen, runCode, runState, searchOpen, stopRun, workspace]);
+  }, [packageManagerOpen, runCode, runState, searchOpen, stopRun, terminalFindOpen, workspace]);
 
   const handleClear = () => setConsoleLines([]);
+  const copyTerminalOutput = async () => {
+    const output = consoleLines
+      .map((line) => (line.kind === "command" ? `❯ ${line.text}` : line.text))
+      .join("\n");
+    try {
+      await navigator.clipboard.writeText(output);
+      setTerminalNotice("Copied output");
+      window.setTimeout(() => setTerminalNotice(""), 1400);
+    } catch {
+      setTerminalNotice("Clipboard unavailable");
+      window.setTimeout(() => setTerminalNotice(""), 1800);
+    }
+  };
   const hasProblems = consoleLines.some((line) => line.kind === "stderr");
   const activeThemeLabel =
     themes.find((item) => item.id === theme)?.label ?? "Dark";
@@ -1645,7 +1711,49 @@ export default function Home() {
           </section>
 
           {terminalVisible && (
-            <section className="terminal-panel" aria-label="Terminal">
+            <section
+              className="terminal-panel"
+              aria-label="Terminal"
+              style={{ flexBasis: `${terminalHeight}px` }}
+            >
+              <div
+                className="terminal-resize-handle"
+                role="separator"
+                aria-orientation="horizontal"
+                aria-label="Resize terminal panel"
+                aria-valuemin={150}
+                aria-valuemax={560}
+                aria-valuenow={terminalHeight}
+                tabIndex={0}
+                onPointerDown={(event) => {
+                  if (event.button !== 0) return;
+                  event.preventDefault();
+                  terminalResizeStart.current = {
+                    y: event.clientY,
+                    height: terminalHeight,
+                  };
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                }}
+                onPointerMove={(event) => {
+                  const start = terminalResizeStart.current;
+                  if (!start) return;
+                  setTerminalHeight(
+                    Math.min(560, Math.max(150, start.height + start.y - event.clientY)),
+                  );
+                }}
+                onPointerUp={(event) => {
+                  terminalResizeStart.current = null;
+                  if (event.currentTarget.hasPointerCapture(event.pointerId))
+                    event.currentTarget.releasePointerCapture(event.pointerId);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                  event.preventDefault();
+                  setTerminalHeight((height) =>
+                    Math.min(560, Math.max(150, height + (event.key === "ArrowUp" ? 24 : -24))),
+                  );
+                }}
+              />
               <div className="terminal-topbar">
                 <div className="terminal-tabs">
                   <button
@@ -1668,6 +1776,32 @@ export default function Home() {
                   <span className="terminal-label">
                     {activePanel === "terminal" ? "OUTPUT" : "DIAGNOSTICS"}
                   </span>
+                  <span className="terminal-notice" aria-live="polite">
+                    {terminalNotice}
+                  </span>
+                  <button
+                    className="subtle-icon"
+                    onClick={() => {
+                      setTerminalFindOpen((open) => !open);
+                      if (!terminalFindOpen)
+                        requestAnimationFrame(() =>
+                          document.querySelector<HTMLInputElement>(".terminal-find-input")?.focus(),
+                        );
+                    }}
+                    title="Find in output · Ctrl+F"
+                    aria-label="Find in terminal output"
+                  >
+                    <Search size={14} />
+                  </button>
+                  <button
+                    className="subtle-icon"
+                    onClick={() => void copyTerminalOutput()}
+                    title="Copy all output"
+                    aria-label="Copy terminal output"
+                    disabled={!consoleLines.length}
+                  >
+                    <Copy size={14} />
+                  </button>
                   <button
                     className="subtle-icon"
                     onClick={handleClear}
@@ -1684,6 +1818,41 @@ export default function Home() {
                   </button>
                 </div>
               </div>
+              {terminalFindOpen && activePanel === "terminal" && (
+                <div className="terminal-find-row">
+                  <Search size={13} aria-hidden="true" />
+                  <input
+                    className="terminal-find-input"
+                    value={terminalFindQuery}
+                    onChange={(event) => setTerminalFindQuery(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        setTerminalFindOpen(false);
+                        setTerminalFindQuery("");
+                      }
+                    }}
+                    aria-label="Find in terminal output"
+                    placeholder="Find in output"
+                    autoComplete="off"
+                  />
+                  <span className="terminal-find-count">
+                    {terminalFindQuery.trim()
+                      ? `${displayedConsoleLines.length} line${displayedConsoleLines.length === 1 ? "" : "s"}`
+                      : "Filter output"}
+                  </span>
+                  <button
+                    className="terminal-find-close"
+                    onClick={() => {
+                      setTerminalFindOpen(false);
+                      setTerminalFindQuery("");
+                    }}
+                    aria-label="Close terminal search"
+                    title="Close search"
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              )}
               {pendingInputPrompts ? (
                 <div className="terminal-input-row">
                   <span className="terminal-input-label">
@@ -1762,9 +1931,9 @@ export default function Home() {
                       No problems detected
                     </div>
                   )
-                ) : consoleLines.length ? (
+                ) : displayedConsoleLines.length ? (
                   <div className="output-lines">
-                    {consoleLines.map((line) => (
+                    {displayedConsoleLines.map((line) => (
                       <div
                         key={line.id}
                         className={`output-line output-${line.kind}`}
@@ -1788,6 +1957,8 @@ export default function Home() {
                       </div>
                     )}
                   </div>
+                ) : terminalFindOpen && terminalFindQuery.trim() ? (
+                  <div className="terminal-no-match">No matching output lines</div>
                 ) : null}
               </div>
               <div className="terminal-status">

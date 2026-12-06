@@ -714,3 +714,63 @@ button:focus-visible, textarea:focus-visible { outline: 1px solid rgba(0, 122, 2
 .brand-logo { color: #61afef; font: 700 13px/1 var(--font-code); letter-spacing: -2px; }
 .brand-tagline { color: var(--muted); font: 9px var(--font-code); letter-spacing: .25px; }
 .taskbar-code-icon { color: var(--syntax-string); font: 700 10px/1 var(--font-code); letter-spacing: -1px; }
+
+
+/* Browser-terminal quality-of-life controls */
+.terminal-panel { position: relative; }
+.terminal-resize-handle {
+  position: absolute;
+  z-index: 4;
+  top: -4px;
+  left: 0;
+  right: 0;
+  height: 8px;
+  cursor: row-resize;
+  touch-action: none;
+}
+.terminal-resize-handle::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 50%;
+  width: 34px;
+  height: 2px;
+  border-radius: 2px;
+  background: transparent;
+  transform: translateX(-50%);
+}
+.terminal-resize-handle:hover::after,
+.terminal-resize-handle:focus-visible::after { background: var(--muted, #778399); }
+.terminal-resize-handle:focus-visible { outline: 1px solid var(--accent, #68c15a); outline-offset: -1px; }
+.terminal-notice { color: var(--accent, #68c15a); font: 9px var(--font-code); white-space: nowrap; }
+.terminal-find-row {
+  min-height: 32px;
+  flex: 0 0 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 13px;
+  color: var(--muted, #9aa5b5);
+  background: var(--panel, #20242b);
+  border-bottom: 1px solid var(--border, #29313d);
+}
+.terminal-find-row input {
+  min-width: 0;
+  flex: 1;
+  color: var(--text, #d8dee9);
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: 10px var(--font-code);
+}
+.terminal-find-row input::placeholder { color: var(--faint, #687386); }
+.terminal-find-count { color: var(--muted, #9aa5b5); font: 9px var(--font-code); white-space: nowrap; }
+.terminal-find-close { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; color: var(--muted, #9aa5b5); border: 0; border-radius: 4px; background: transparent; cursor: pointer; }
+.terminal-find-close:hover { color: var(--text, #fff); background: var(--panel-raised, #303744); }
+.terminal-no-match { padding: 10px 0; color: var(--muted, #9aa5b5); font: 10px Inter, sans-serif; }
+.subtle-icon:disabled { opacity: .35; cursor: default; }
+@media (max-width: 500px) {
+  .terminal-find-count { display: none; }
+  .terminal-label { display: none; }
+  .terminal-resize-handle { height: 12px; top: -6px; }
+}
