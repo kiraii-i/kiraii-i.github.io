@@ -5,6 +5,7 @@ import {
   Circle,
   Clock3,
   Code2,
+  ChevronUp,
   Copy,
   Download,
   Files,
@@ -341,6 +342,7 @@ export default function Home() {
       ? consoleLines.filter((line) => line.text.toLocaleLowerCase().includes(query))
       : consoleLines;
   }, [consoleLines, terminalFindOpen, terminalFindQuery]);
+  const terminalMaximized = terminalHeight >= 560;
 
   const appendOutput = useCallback((text: string, kind: OutputKind) => {
     if (!text) return;
@@ -1757,27 +1759,26 @@ export default function Home() {
               <div className="terminal-topbar">
                 <div className="terminal-tabs">
                   <button
-                    className={`terminal-tab ${activePanel === "terminal" ? "terminal-tab-active" : ""}`}
-                    onClick={() => setActivePanel("terminal")}
-                  >
-                    <TerminalSquare size={14} />
-                    Terminal
-                  </button>
-                  <button
                     className={`terminal-tab ${activePanel === "problems" ? "terminal-tab-active" : ""}`}
                     onClick={() => setActivePanel("problems")}
                   >
-                    <AlertCircle size={14} />
                     Problems
                     {hasProblems && <span className="problem-count">1</span>}
                   </button>
+                  <button
+                    className={`terminal-tab ${activePanel === "terminal" ? "terminal-tab-active" : ""}`}
+                    onClick={() => setActivePanel("terminal")}
+                  >
+                    Terminal
+                  </button>
                 </div>
                 <div className="terminal-actions">
-                  <span className="terminal-label">
-                    {activePanel === "terminal" ? "OUTPUT" : "DIAGNOSTICS"}
-                  </span>
-                  <span className="terminal-notice" aria-live="polite">
-                    {terminalNotice}
+                  <span
+                    className="terminal-runtime-label"
+                    title={workspace.activeFile.endsWith(".c") ? C_COMPILER_LABEL : "Python 3.12 running in WebAssembly"}
+                  >
+                    <TerminalSquare size={14} />
+                    {workspace.activeFile.endsWith(".c") ? "C" : "Python"}
                   </span>
                   <button
                     className="subtle-icon"
@@ -1796,8 +1797,8 @@ export default function Home() {
                   <button
                     className="subtle-icon"
                     onClick={() => void copyTerminalOutput()}
-                    title="Copy all output"
-                    aria-label="Copy terminal output"
+                    title={terminalNotice || "Copy all output"}
+                    aria-label={terminalNotice || "Copy terminal output"}
                     disabled={!consoleLines.length}
                   >
                     <Copy size={14} />
@@ -1808,6 +1809,14 @@ export default function Home() {
                     title="Clear output"
                   >
                     <Trash2 size={14} />
+                  </button>
+                  <button
+                    className="subtle-icon"
+                    onClick={() => setTerminalHeight(terminalMaximized ? 235 : 560)}
+                    title={terminalMaximized ? "Restore panel" : "Maximize panel"}
+                    aria-label={terminalMaximized ? "Restore terminal panel" : "Maximize terminal panel"}
+                  >
+                    {terminalMaximized ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
                   </button>
                   <button
                     className="subtle-icon"
@@ -1853,7 +1862,7 @@ export default function Home() {
                   </button>
                 </div>
               )}
-              {pendingInputPrompts ? (
+              {activePanel === "terminal" && (pendingInputPrompts ? (
                 <div className="terminal-input-row">
                   <span className="terminal-input-label">
                     {pendingInputPrompts[pendingInputIndex] ?? "Input"}
@@ -1870,7 +1879,7 @@ export default function Home() {
                       }
                     }}
                     aria-label="Python input"
-                    placeholder="Type a value and press Enter"
+                    placeholder=""
                     autoFocus
                     autoComplete="off"
                   />
@@ -1910,14 +1919,13 @@ export default function Home() {
                       }
                     }}
                     aria-label="Terminal command"
-                    placeholder="Type a command here · run to execute active file"
+                    placeholder=""
                     autoComplete="off"
                     autoCapitalize="off"
                     spellCheck={false}
                   />
-                  <span className="terminal-command-hint">Enter ↵</span>
                 </div>
-              )}
+              ))}
               <div className="terminal-content" ref={outputRef}>
                 {activePanel === "problems" ? (
                   hasProblems ? (
