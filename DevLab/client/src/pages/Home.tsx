@@ -58,7 +58,7 @@ const PACKAGES_KEY = "devlab.python-packages.v1";
 const C_LIBRARIES_KEY = "devlab.c-libraries.v1";
 const THEME_KEY = "devlab.theme.v3";
 const PROJECT_NAME_KEY = "devlab.project-name.v3";
-const TERMINAL_HEIGHT_KEY = "devlab.terminal-height.v2";
+const TERMINAL_HEIGHT_KEY = "devlab.terminal-height.v3";
 const LEGACY_STORAGE_KEYS = {
   workspace: "pycode.workspace.v2",
   packages: "pycode.packages.v2",
@@ -163,13 +163,13 @@ function readSavedTheme(): ThemeKey {
 }
 
 function maxTerminalHeight(): number {
-  if (typeof window === "undefined") return 560;
-  return Math.max(150, Math.min(720, Math.round(window.innerHeight * 0.8)));
+  if (typeof window === "undefined") return 420;
+  return Math.max(150, Math.min(440, Math.round(window.innerHeight * 0.42)));
 }
 
 function defaultTerminalHeight(): number {
-  if (typeof window === "undefined") return 420;
-  return Math.min(maxTerminalHeight(), Math.max(280, Math.round(window.innerHeight * 0.64)));
+  if (typeof window === "undefined") return 210;
+  return Math.min(maxTerminalHeight(), Math.max(180, Math.round(window.innerHeight * 0.25)));
 }
 
 function readSavedTerminalHeight(): number {
@@ -1729,7 +1729,7 @@ export default function Home() {
             <section
               className="terminal-panel"
               aria-label="Terminal"
-              style={{ height: `${terminalHeight}px` }}
+              style={{ flexBasis: `${terminalHeight}px` }}
             >
               <div
                 className="terminal-resize-handle"
