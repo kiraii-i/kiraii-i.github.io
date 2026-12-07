@@ -8,6 +8,7 @@ import {
   ChevronUp,
   Copy,
   Download,
+  Ellipsis,
   Files,
   FolderOpen,
   Package,
@@ -57,7 +58,7 @@ const PACKAGES_KEY = "devlab.python-packages.v1";
 const C_LIBRARIES_KEY = "devlab.c-libraries.v1";
 const THEME_KEY = "devlab.theme.v3";
 const PROJECT_NAME_KEY = "devlab.project-name.v3";
-const TERMINAL_HEIGHT_KEY = "devlab.terminal-height.v1";
+const TERMINAL_HEIGHT_KEY = "devlab.terminal-height.v2";
 const LEGACY_STORAGE_KEYS = {
   workspace: "pycode.workspace.v2",
   packages: "pycode.packages.v2",
@@ -161,12 +162,24 @@ function readSavedTheme(): ThemeKey {
   return "dark";
 }
 
+function maxTerminalHeight(): number {
+  if (typeof window === "undefined") return 560;
+  return Math.max(150, Math.min(720, Math.round(window.innerHeight * 0.8)));
+}
+
+function defaultTerminalHeight(): number {
+  if (typeof window === "undefined") return 420;
+  return Math.min(maxTerminalHeight(), Math.max(280, Math.round(window.innerHeight * 0.64)));
+}
+
 function readSavedTerminalHeight(): number {
   try {
     const saved = Number(window.localStorage.getItem(TERMINAL_HEIGHT_KEY));
-    return Number.isFinite(saved) && saved >= 150 && saved <= 560 ? saved : 235;
+    return Number.isFinite(saved) && saved >= 150 && saved <= maxTerminalHeight()
+      ? saved
+      : defaultTerminalHeight();
   } catch {
-    return 235;
+    return defaultTerminalHeight();
   }
 }
 
@@ -304,9 +317,7 @@ export default function Home() {
   const [compiledArtifacts, setCompiledArtifacts] = useState<
     Record<string, string>
   >({});
-  const [activePanel, setActivePanel] = useState<"terminal" | "problems">(
-    "terminal",
-  );
+  const [activePanel, setActivePanel] = useState<"terminal" | "output" | "problems">("terminal");
   const [saveLabel, setSaveLabel] = useState("Saved in this browser");
   const [commandInput, setCommandInput] = useState("");
   const [commandHistory, setCommandHistory] = useState<string[]>([]);
@@ -314,6 +325,7 @@ export default function Home() {
   const [terminalHeight, setTerminalHeight] = useState(readSavedTerminalHeight);
   const [terminalFindOpen, setTerminalFindOpen] = useState(false);
   const [terminalFindQuery, setTerminalFindQuery] = useState("");
+  const [terminalMenuOpen, setTerminalMenuOpen] = useState(false);
   const [terminalNotice, setTerminalNotice] = useState("");
   const workerRef = useRef<ReturnType<typeof createPythonWorker> | null>(null);
   const terminalResizeStart = useRef<{ y: number; height: number } | null>(null);
@@ -329,6 +341,7 @@ export default function Home() {
   } | null>(null);
   const pendingInputValuesRef = useRef<string[]>([]);
   const activeCode = workspace.files[workspace.activeFile] ?? "";
+  const workspacePath = `/workspace/${projectName.toLowerCase().trim().replace(/\s+/g, "-") || "project"}`;
   const fileNames = useMemo(
     () => Object.keys(workspace.files).sort((a, b) => a.localeCompare(b)),
     [workspace.files],
@@ -342,7 +355,7 @@ export default function Home() {
       ? consoleLines.filter((line) => line.text.toLocaleLowerCase().includes(query))
       : consoleLines;
   }, [consoleLines, terminalFindOpen, terminalFindQuery]);
-  const terminalMaximized = terminalHeight >= 560;
+  const terminalMaximized = terminalHeight >= maxTerminalHeight();
 
   const appendOutput = useCallback((text: string, kind: OutputKind) => {
     if (!text) return;
@@ -1123,9 +1136,7 @@ export default function Home() {
       return;
     }
     if (commandName === "pwd") {
-      const projectPath =
-        projectName.toLowerCase().trim().replace(/\s+/g, "-") || "project";
-      appendOutput(`/workspace/${projectPath}`, "stdout");
+      appendOutput(workspacePath, "stdout");
       return;
     }
     if (commandName === "cat") {
@@ -1285,10 +1296,12 @@ export default function Home() {
         setTerminalFindOpen(false);
         setTerminalFindQuery("");
       }
+      if (event.key === "Escape" && terminalMenuOpen)
+        setTerminalMenuOpen(false);
     };
     window.addEventListener("keydown", handleShortcuts);
     return () => window.removeEventListener("keydown", handleShortcuts);
-  }, [packageManagerOpen, runCode, runState, searchOpen, stopRun, terminalFindOpen, workspace]);
+  }, [packageManagerOpen, runCode, runState, searchOpen, stopRun, terminalFindOpen, terminalMenuOpen, workspace]);
 
   const handleClear = () => setConsoleLines([]);
   const copyTerminalOutput = async () => {
@@ -1716,7 +1729,7 @@ export default function Home() {
             <section
               className="terminal-panel"
               aria-label="Terminal"
-              style={{ flexBasis: `${terminalHeight}px` }}
+              style={{ height: `${terminalHeight}px` }}
             >
               <div
                 className="terminal-resize-handle"
@@ -1724,7 +1737,7 @@ export default function Home() {
                 aria-orientation="horizontal"
                 aria-label="Resize terminal panel"
                 aria-valuemin={150}
-                aria-valuemax={560}
+                aria-valuemax={maxTerminalHeight()}
                 aria-valuenow={terminalHeight}
                 tabIndex={0}
                 onPointerDown={(event) => {
@@ -1740,7 +1753,7 @@ export default function Home() {
                   const start = terminalResizeStart.current;
                   if (!start) return;
                   setTerminalHeight(
-                    Math.min(560, Math.max(150, start.height + start.y - event.clientY)),
+                    Math.min(maxTerminalHeight(), Math.max(150, start.height + start.y - event.clientY)),
                   );
                 }}
                 onPointerUp={(event) => {
@@ -1752,7 +1765,7 @@ export default function Home() {
                   if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
                   event.preventDefault();
                   setTerminalHeight((height) =>
-                    Math.min(560, Math.max(150, height + (event.key === "ArrowUp" ? 24 : -24))),
+                    Math.min(maxTerminalHeight(), Math.max(150, height + (event.key === "ArrowUp" ? 24 : -24))),
                   );
                 }}
               />
@@ -1760,14 +1773,29 @@ export default function Home() {
                 <div className="terminal-tabs">
                   <button
                     className={`terminal-tab ${activePanel === "problems" ? "terminal-tab-active" : ""}`}
-                    onClick={() => setActivePanel("problems")}
+                    onClick={() => {
+                      setActivePanel("problems");
+                      setTerminalMenuOpen(false);
+                    }}
                   >
                     Problems
                     {hasProblems && <span className="problem-count">1</span>}
                   </button>
                   <button
+                    className={`terminal-tab ${activePanel === "output" ? "terminal-tab-active" : ""}`}
+                    onClick={() => {
+                      setActivePanel("output");
+                      setTerminalMenuOpen(false);
+                    }}
+                  >
+                    Output
+                  </button>
+                  <button
                     className={`terminal-tab ${activePanel === "terminal" ? "terminal-tab-active" : ""}`}
-                    onClick={() => setActivePanel("terminal")}
+                    onClick={() => {
+                      setActivePanel("terminal");
+                      setTerminalMenuOpen(false);
+                    }}
                   >
                     Terminal
                   </button>
@@ -1783,36 +1811,57 @@ export default function Home() {
                   <button
                     className="subtle-icon"
                     onClick={() => {
-                      setTerminalFindOpen((open) => !open);
-                      if (!terminalFindOpen)
-                        requestAnimationFrame(() =>
-                          document.querySelector<HTMLInputElement>(".terminal-find-input")?.focus(),
-                        );
+                      setTerminalMenuOpen(false);
+                      handleClear();
                     }}
-                    title="Find in output · Ctrl+F"
-                    aria-label="Find in terminal output"
-                  >
-                    <Search size={14} />
-                  </button>
-                  <button
-                    className="subtle-icon"
-                    onClick={() => void copyTerminalOutput()}
-                    title={terminalNotice || "Copy all output"}
-                    aria-label={terminalNotice || "Copy terminal output"}
-                    disabled={!consoleLines.length}
-                  >
-                    <Copy size={14} />
-                  </button>
-                  <button
-                    className="subtle-icon"
-                    onClick={handleClear}
                     title="Clear output"
+                    aria-label="Clear output"
                   >
                     <Trash2 size={14} />
                   </button>
                   <button
                     className="subtle-icon"
-                    onClick={() => setTerminalHeight(terminalMaximized ? 235 : 560)}
+                    onClick={() => setTerminalMenuOpen((open) => !open)}
+                    title="More terminal actions"
+                    aria-label="More terminal actions"
+                    aria-expanded={terminalMenuOpen}
+                  >
+                    <Ellipsis size={16} />
+                  </button>
+                  {terminalMenuOpen && (
+                    <div className="terminal-actions-menu" role="menu">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setTerminalMenuOpen(false);
+                          setTerminalFindOpen(true);
+                          requestAnimationFrame(() =>
+                            document.querySelector<HTMLInputElement>(".terminal-find-input")?.focus(),
+                          );
+                        }}
+                      >
+                        <Search size={14} />
+                        <span>Find in Terminal</span>
+                        <kbd>Ctrl+F</kbd>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setTerminalMenuOpen(false);
+                          void copyTerminalOutput();
+                        }}
+                        disabled={!consoleLines.length}
+                      >
+                        <Copy size={14} />
+                        <span>{terminalNotice || "Copy all output"}</span>
+                      </button>
+                    </div>
+                  )}
+                  <button
+                    className="subtle-icon"
+                    onClick={() => setTerminalHeight(terminalMaximized ? defaultTerminalHeight() : maxTerminalHeight())}
                     title={terminalMaximized ? "Restore panel" : "Maximize panel"}
                     aria-label={terminalMaximized ? "Restore terminal panel" : "Maximize terminal panel"}
                   >
@@ -1827,7 +1876,7 @@ export default function Home() {
                   </button>
                 </div>
               </div>
-              {terminalFindOpen && activePanel === "terminal" && (
+              {terminalFindOpen && activePanel !== "problems" && (
                 <div className="terminal-find-row">
                   <Search size={13} aria-hidden="true" />
                   <input
@@ -1862,70 +1911,6 @@ export default function Home() {
                   </button>
                 </div>
               )}
-              {activePanel === "terminal" && (pendingInputPrompts ? (
-                <div className="terminal-input-row">
-                  <span className="terminal-input-label">
-                    {pendingInputPrompts[pendingInputIndex] ?? "Input"}
-                  </span>
-                  <input
-                    value={pendingInputValue}
-                    onChange={(event) =>
-                      setPendingInputValue(event.target.value)
-                    }
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        submitPythonInput();
-                      }
-                    }}
-                    aria-label="Python input"
-                    placeholder=""
-                    autoFocus
-                    autoComplete="off"
-                  />
-                </div>
-              ) : (
-                <div className="terminal-command-row">
-                  <span className="terminal-command-prompt">❯</span>
-                  <input
-                    value={commandInput}
-                    onChange={(event) => setCommandInput(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        submitTerminalCommand(commandInput);
-                      }
-                      if (event.key === "ArrowUp" && commandHistory.length) {
-                        event.preventDefault();
-                        const next = Math.max(
-                          0,
-                          historyIndex < 0
-                            ? commandHistory.length - 1
-                            : historyIndex - 1,
-                        );
-                        setHistoryIndex(next);
-                        setCommandInput(commandHistory[next]);
-                      }
-                      if (event.key === "ArrowDown" && historyIndex >= 0) {
-                        event.preventDefault();
-                        const next = historyIndex + 1;
-                        if (next >= commandHistory.length) {
-                          setHistoryIndex(-1);
-                          setCommandInput("");
-                        } else {
-                          setHistoryIndex(next);
-                          setCommandInput(commandHistory[next]);
-                        }
-                      }
-                    }}
-                    aria-label="Terminal command"
-                    placeholder=""
-                    autoComplete="off"
-                    autoCapitalize="off"
-                    spellCheck={false}
-                  />
-                </div>
-              ))}
               <div className="terminal-content" ref={outputRef}>
                 {activePanel === "problems" ? (
                   hasProblems ? (
@@ -1939,35 +1924,103 @@ export default function Home() {
                       No problems detected
                     </div>
                   )
-                ) : displayedConsoleLines.length ? (
-                  <div className="output-lines">
-                    {displayedConsoleLines.map((line) => (
-                      <div
-                        key={line.id}
-                        className={`output-line output-${line.kind}`}
-                      >
-                        {line.kind === "command" && (
-                          <span className="prompt-chevron">›</span>
+                ) : (
+                  <>
+                    {displayedConsoleLines.length ? (
+                      <div className="output-lines">
+                        {displayedConsoleLines.map((line) => (
+                          <div
+                            key={line.id}
+                            className={`output-line output-${line.kind}`}
+                          >
+                            {line.kind === "command" && (
+                              <span className="prompt-chevron">›</span>
+                            )}
+                            {line.text}
+                          </div>
+                        ))}
+                        {runState === "loading" && (
+                          <div className="output-line output-system">
+                            <span className="terminal-spinner" />
+                            Preparing Python and workspace packages…
+                          </div>
                         )}
-                        {line.text}
+                        {runState === "running" && (
+                          <div className="output-line output-system">
+                            <span className="terminal-spinner" />
+                            Running your program…
+                          </div>
+                        )}
+                      </div>
+                    ) : terminalFindOpen && terminalFindQuery.trim() ? (
+                      <div className="terminal-no-match">No matching output lines</div>
+                    ) : null}
+                    {activePanel === "terminal" && (pendingInputPrompts ? (
+                      <div className="terminal-input-row">
+                        <span className="terminal-input-label">
+                          {pendingInputPrompts[pendingInputIndex] ?? "Input"}
+                        </span>
+                        <input
+                          value={pendingInputValue}
+                          onChange={(event) =>
+                            setPendingInputValue(event.target.value)
+                          }
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              submitPythonInput();
+                            }
+                          }}
+                          aria-label="Python input"
+                          placeholder=""
+                          autoFocus
+                          autoComplete="off"
+                        />
+                      </div>
+                    ) : (
+                      <div className="terminal-command-row">
+                        <span className="terminal-command-prompt">{workspacePath} ❯</span>
+                        <input
+                          value={commandInput}
+                          onChange={(event) => setCommandInput(event.target.value)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              submitTerminalCommand(commandInput);
+                            }
+                            if (event.key === "ArrowUp" && commandHistory.length) {
+                              event.preventDefault();
+                              const next = Math.max(
+                                0,
+                                historyIndex < 0
+                                  ? commandHistory.length - 1
+                                  : historyIndex - 1,
+                              );
+                              setHistoryIndex(next);
+                              setCommandInput(commandHistory[next]);
+                            }
+                            if (event.key === "ArrowDown" && historyIndex >= 0) {
+                              event.preventDefault();
+                              const next = historyIndex + 1;
+                              if (next >= commandHistory.length) {
+                                setHistoryIndex(-1);
+                                setCommandInput("");
+                              } else {
+                                setHistoryIndex(next);
+                                setCommandInput(commandHistory[next]);
+                              }
+                            }
+                          }}
+                          aria-label="Terminal command"
+                          placeholder=""
+                          autoComplete="off"
+                          autoCapitalize="off"
+                          spellCheck={false}
+                        />
                       </div>
                     ))}
-                    {runState === "loading" && (
-                      <div className="output-line output-system">
-                        <span className="terminal-spinner" />
-                        Preparing Python and workspace packages…
-                      </div>
-                    )}
-                    {runState === "running" && (
-                      <div className="output-line output-system">
-                        <span className="terminal-spinner" />
-                        Running your program…
-                      </div>
-                    )}
-                  </div>
-                ) : terminalFindOpen && terminalFindQuery.trim() ? (
-                  <div className="terminal-no-match">No matching output lines</div>
-                ) : null}
+                  </>
+                )}
               </div>
               <div className="terminal-status">
                 <span className="terminal-status-dot" />
