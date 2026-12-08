@@ -66,7 +66,7 @@ const LEGACY_STORAGE_KEYS = {
   projectName: "pycode.project-name.v2",
 };
 const themes: { id: ThemeKey; label: string }[] = [
-  { id: "dark", label: "Dark" },
+  { id: "dark", label: "AMOLED Dark" },
   { id: "light", label: "Light" },
 ];
 const starterFiles: WorkspaceFiles = {
