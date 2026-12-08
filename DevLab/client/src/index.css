@@ -1056,3 +1056,79 @@ button:focus-visible, textarea:focus-visible { outline: 1px solid rgba(0, 122, 2
 }
 
 .ide-shell[data-theme] .explorer.explorer-open { display: flex !important; }
+
+
+/* DevLab's original navy palette, retained with the newer split-editor layout. */
+.ide-shell[data-theme="dark"] {
+  --bg: #1f2430;
+  --panel: #282c34;
+  --panel-soft: #282c34;
+  --panel-raised: #343a46;
+  --panel-activity: #222a3b;
+  --panel-explorer: #282c34;
+  --border: #3b414d;
+  --border-soft: #343a46;
+  --text: #dcDEdf;
+  --muted: #aab1bd;
+  --faint: #858d9b;
+  --green: #0d6efd;
+  --green-dim: #293d58;
+  --blue: #0a9dbb;
+  --accent-strong: #0d6efd;
+  --statusbar: #0d6efd;
+  --status-text: #ffffff;
+  --syntax-comment: #a1d88a;
+  --syntax-string: #f6b750;
+  --syntax-number: #ff9f43;
+  --syntax-keyword: #da3f45;
+  --syntax-name: #0a9dbb;
+  --syntax-operator: #dcDEdf;
+  --syntax-function: #c792ea;
+  --syntax-builtin: #68c15a;
+  --selection: #293d58;
+  --error: #f14c4c;
+  --result: #f6b750;
+}
+.ide-shell[data-theme="dark"] .topbar,
+.ide-shell[data-theme="dark"] .editor-tabs-row,
+.ide-shell[data-theme="dark"] .terminal-topbar,
+.ide-shell[data-theme="dark"] .terminal-status { background: var(--panel); }
+.ide-shell[data-theme="dark"] .activity-bar { background: var(--panel-activity); border-right-color: var(--border); }
+.ide-shell[data-theme="dark"] .explorer { background: var(--panel-explorer); border-right-color: var(--border); }
+.ide-shell[data-theme="dark"] .workspace-main,
+.ide-shell[data-theme="dark"] .compiler-split,
+.ide-shell[data-theme="dark"] .editor-region,
+.ide-shell[data-theme="dark"] .code-editor,
+.ide-shell[data-theme="dark"] .code-gutter-clip,
+.ide-shell[data-theme="dark"] .terminal-panel,
+.ide-shell[data-theme="dark"] .terminal-content,
+.ide-shell[data-theme="dark"] .terminal-command-row,
+.ide-shell[data-theme="dark"] .terminal-input-row { background: var(--bg); }
+.ide-shell[data-theme="dark"] .editor-tab { color: var(--text); background: var(--bg); border-right-color: var(--border); }
+.ide-shell[data-theme="dark"] .editor-tab-active { background: var(--bg); }
+.ide-shell[data-theme="dark"] .editor-tab-active::before,
+.ide-shell[data-theme="dark"] .terminal-tab-active::after { background: var(--accent-strong); }
+.ide-shell[data-theme="dark"] .highlight-line-active { background: var(--panel-soft); }
+.ide-shell[data-theme="dark"] .code-highlight { color: var(--text); }
+.ide-shell[data-theme="dark"] .code-textarea { caret-color: #aeafad; }
+.ide-shell[data-theme="dark"] .line-number { color: var(--faint); }
+.ide-shell[data-theme="dark"] .line-number-active { color: var(--text); }
+.ide-shell[data-theme="dark"] .syntax-comment { color: var(--syntax-comment); }
+.ide-shell[data-theme="dark"] .syntax-string { color: var(--syntax-string); }
+.ide-shell[data-theme="dark"] .syntax-number { color: var(--syntax-number); }
+.ide-shell[data-theme="dark"] .syntax-keyword { color: var(--syntax-keyword); }
+.ide-shell[data-theme="dark"] .syntax-name { color: var(--syntax-name); }
+.ide-shell[data-theme="dark"] .syntax-function { color: var(--syntax-function); }
+.ide-shell[data-theme="dark"] .syntax-builtin { color: var(--syntax-builtin); }
+.ide-shell[data-theme="dark"] .syntax-operator { color: var(--syntax-operator); }
+.ide-shell[data-theme="dark"] .file-row-active { background: var(--panel-raised); }
+.ide-shell[data-theme="dark"] .file-row:hover,
+.ide-shell[data-theme="dark"] .project-heading:hover,
+.ide-shell[data-theme="dark"] .add-file-row:hover { background: var(--panel-raised); }
+.ide-shell[data-theme="dark"] .file-open { color: var(--text); }
+.ide-shell[data-theme="dark"] .activity-button.active { color: #e4e9f3; border-left-color: var(--accent-strong); }
+.ide-shell[data-theme="dark"] .statusbar { background: var(--statusbar); color: var(--status-text); }
+.ide-shell[data-theme="dark"] .completion-kind-keyword { color: var(--syntax-keyword); }
+.ide-shell[data-theme="dark"] .completion-kind-built-in { color: var(--syntax-builtin); }
+.ide-shell[data-theme="dark"] .completion-kind-function,
+.ide-shell[data-theme="dark"] .completion-kind-method { color: var(--syntax-function); }

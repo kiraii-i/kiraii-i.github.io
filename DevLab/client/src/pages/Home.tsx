@@ -17,7 +17,6 @@ import {
   Play,
   Plus,
   Search,
-  Settings2,
   Square,
   TerminalSquare,
   Trash2,
@@ -285,7 +284,7 @@ export default function Home() {
     Record<string, PackageStatus>
   >({});
   const [theme, setTheme] = useState<ThemeKey>(readSavedTheme);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [workspaceFilesVisible, setWorkspaceFilesVisible] = useState(true);
   const [terminalVisible, setTerminalVisible] = useState(true);
   const [packageManagerOpen, setPackageManagerOpen] = useState(false);
@@ -688,18 +687,6 @@ export default function Home() {
     setConsoleLines([]);
   };
 
-  const resetWorkspace = () => {
-    if (
-      !window.confirm(
-        "Restore the starter files? Your current browser workspace will be replaced.",
-      )
-    )
-      return;
-    setWorkspace({ files: starterFiles, activeFile: "main.py" });
-    setOpenFiles(Object.keys(starterFiles));
-    setConsoleLines([]);
-  };
-
   const renameProject = () => {
     const value = window.prompt("Rename project folder", projectName);
     if (value === null) return;
@@ -716,10 +703,10 @@ export default function Home() {
   };
 
   const renameFile = (oldName: string) => {
-    const value = window.prompt("Rename Python file", oldName);
+    const value = window.prompt("Rename source file", oldName);
     if (value === null) return;
     const newName = value.trim();
-    if (!/^[a-zA-Z0-9_-]+\.py$/.test(newName)) {
+    if (!/^[a-zA-Z0-9_-]+\.(py|c)$/.test(newName)) {
       window.alert(
         "Use a simple filename ending in .py or .c (letters, numbers, _ or -).",
       );
@@ -1371,16 +1358,20 @@ export default function Home() {
             ))}
           </select>
         </label>
-        <button
-          className="top-icon-button"
-          title="Restore starter files"
-          onClick={resetWorkspace}
-        >
-          <Settings2 size={16} />
-        </button>
       </header>
 
       <div className="ide-body">
+        <div className="activity-bar" aria-label="Workspace navigation">
+          <button
+            className={`activity-button ${sidebarOpen ? "active" : ""}`}
+            onClick={() => setSidebarOpen((open) => !open)}
+            aria-label={`${sidebarOpen ? "Hide" : "Show"} Explorer`}
+            aria-pressed={sidebarOpen}
+            title="Explorer"
+          >
+            <FolderOpen size={19} />
+          </button>
+        </div>
         <aside
           className={`explorer ${sidebarOpen ? "explorer-open" : "explorer-closed"}`}
         >
@@ -1429,6 +1420,8 @@ export default function Home() {
                   <button
                     className="file-open"
                     onClick={() => selectFile(name)}
+                    onDoubleClick={() => renameFile(name)}
+                    title={`${name} · double-click to rename`}
                   >
                     <LanguageFileIcon name={name} />
                     <span>{name}</span>
@@ -1540,7 +1533,7 @@ export default function Home() {
           <div
             className="editor-tabs-row"
             role="tablist"
-            aria-label="Open Python files"
+            aria-label="Open source files"
           >
             {openFiles.map((name) => (
               <div
@@ -1578,9 +1571,6 @@ export default function Home() {
               </button>
               <button className="compiler-tool-button" onClick={() => setTheme((current) => current === "dark" ? "light" : "dark")} title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`} aria-label="Toggle editor theme">
                 <Palette size={15} />
-              </button>
-              <button className="compiler-tool-button" onClick={resetWorkspace} title="Restore starter files" aria-label="Restore starter files">
-                <Settings2 size={15} />
               </button>
               <button className="compiler-tool-button" onClick={() => setPackageManagerOpen(true)} title="Packages" aria-label="Manage packages">
                 <Package size={15} />
