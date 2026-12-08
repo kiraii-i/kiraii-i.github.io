@@ -5,12 +5,12 @@ import {
   Circle,
   Clock3,
   Code2,
-  ChevronUp,
   Copy,
   Download,
   Ellipsis,
-  Files,
   FolderOpen,
+  Maximize2,
+  Minimize2,
   Package,
   Pencil,
   Palette,
@@ -31,6 +31,7 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type CSSProperties,
 } from "react";
 import { strToU8, zipSync } from "fflate";
 import CodeEditor from "@/components/CodeEditor";
@@ -58,7 +59,7 @@ const PACKAGES_KEY = "devlab.python-packages.v1";
 const C_LIBRARIES_KEY = "devlab.c-libraries.v1";
 const THEME_KEY = "devlab.theme.v3";
 const PROJECT_NAME_KEY = "devlab.project-name.v3";
-const TERMINAL_HEIGHT_KEY = "devlab.terminal-height.v3";
+const OUTPUT_WIDTH_KEY = "devlab.output-width.v1";
 const LEGACY_STORAGE_KEYS = {
   workspace: "pycode.workspace.v2",
   packages: "pycode.packages.v2",
@@ -159,27 +160,15 @@ function readSavedTheme(): ThemeKey {
   } catch {
     /* Use the selected project default. */
   }
-  return "dark";
+  return "light";
 }
 
-function maxTerminalHeight(): number {
-  if (typeof window === "undefined") return 420;
-  return Math.max(150, Math.min(440, Math.round(window.innerHeight * 0.42)));
-}
-
-function defaultTerminalHeight(): number {
-  if (typeof window === "undefined") return 210;
-  return Math.min(maxTerminalHeight(), Math.max(180, Math.round(window.innerHeight * 0.25)));
-}
-
-function readSavedTerminalHeight(): number {
+function readSavedOutputWidth(): number {
   try {
-    const saved = Number(window.localStorage.getItem(TERMINAL_HEIGHT_KEY));
-    return Number.isFinite(saved) && saved >= 150 && saved <= maxTerminalHeight()
-      ? saved
-      : defaultTerminalHeight();
+    const saved = Number(window.localStorage.getItem(OUTPUT_WIDTH_KEY));
+    return Number.isFinite(saved) && saved >= 30 && saved <= 70 ? saved : 50;
   } catch {
-    return defaultTerminalHeight();
+    return 50;
   }
 }
 
@@ -286,9 +275,7 @@ function formatPythonTraceback(
 export default function Home() {
   const [workspace, setWorkspace] = useState(readSavedWorkspace);
   const [projectName, setProjectName] = useState(readSavedProjectName);
-  const [openFiles, setOpenFiles] = useState<string[]>(() =>
-    Object.keys(workspace.files),
-  );
+  const [openFiles, setOpenFiles] = useState<string[]>(() => [workspace.activeFile]);
   const [projectExpanded, setProjectExpanded] = useState(true);
   const [packages, setPackages] = useState(readSavedPackages);
   const [cLibraries, setCLibraries] = useState(readSavedCLibraries);
@@ -296,7 +283,7 @@ export default function Home() {
     Record<string, PackageStatus>
   >({});
   const [theme, setTheme] = useState<ThemeKey>(readSavedTheme);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [workspaceFilesVisible, setWorkspaceFilesVisible] = useState(true);
   const [terminalVisible, setTerminalVisible] = useState(true);
   const [packageManagerOpen, setPackageManagerOpen] = useState(false);
@@ -317,18 +304,24 @@ export default function Home() {
   const [compiledArtifacts, setCompiledArtifacts] = useState<
     Record<string, string>
   >({});
-  const [activePanel, setActivePanel] = useState<"terminal" | "output" | "problems">("terminal");
+  const [activePanel, setActivePanel] = useState<"terminal" | "output" | "problems">("output");
   const [saveLabel, setSaveLabel] = useState("Saved in this browser");
   const [commandInput, setCommandInput] = useState("");
   const [commandHistory, setCommandHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
-  const [terminalHeight, setTerminalHeight] = useState(readSavedTerminalHeight);
+  const [outputPanelWidth, setOutputPanelWidth] = useState(readSavedOutputWidth);
   const [terminalFindOpen, setTerminalFindOpen] = useState(false);
   const [terminalFindQuery, setTerminalFindQuery] = useState("");
   const [terminalMenuOpen, setTerminalMenuOpen] = useState(false);
   const [terminalNotice, setTerminalNotice] = useState("");
   const workerRef = useRef<ReturnType<typeof createPythonWorker> | null>(null);
-  const terminalResizeStart = useRef<{ y: number; height: number } | null>(null);
+  const terminalResizeStart = useRef<{
+    x: number;
+    y: number;
+    width: number;
+    containerWidth: number;
+    containerHeight: number;
+  } | null>(null);
   const outputId = useRef(0);
   const executionCount = useRef(0);
   const outputRef = useRef<HTMLDivElement>(null);
@@ -355,7 +348,7 @@ export default function Home() {
       ? consoleLines.filter((line) => line.text.toLocaleLowerCase().includes(query))
       : consoleLines;
   }, [consoleLines, terminalFindOpen, terminalFindQuery]);
-  const terminalMaximized = terminalHeight >= maxTerminalHeight();
+  const terminalMaximized = outputPanelWidth >= 70;
 
   const appendOutput = useCallback((text: string, kind: OutputKind) => {
     if (!text) return;
@@ -557,11 +550,11 @@ export default function Home() {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(TERMINAL_HEIGHT_KEY, String(terminalHeight));
+      window.localStorage.setItem(OUTPUT_WIDTH_KEY, String(outputPanelWidth));
     } catch {
       /* Resizing remains available for the current session. */
     }
-  }, [terminalHeight]);
+  }, [outputPanelWidth]);
 
   useEffect(() => {
     if (outputRef.current)
@@ -807,15 +800,8 @@ export default function Home() {
       source: "toolbar" | "terminal",
     ) => {
       setErrorLine(null);
-      if (source === "toolbar")
-        setConsoleLines([
-          {
-            id: ++outputId.current,
-            text: `python ${targetFile}`,
-            kind: "command",
-          },
-        ]);
-      setActivePanel("terminal");
+      if (source === "toolbar") setConsoleLines([]);
+      setActivePanel(source === "terminal" ? "terminal" : "output");
       setTerminalVisible(true);
       setRunState("loading");
       ensureWorker().worker.postMessage({
@@ -838,17 +824,10 @@ export default function Home() {
       source: "toolbar" | "terminal",
     ) => {
       setErrorLine(null);
-      setActivePanel("terminal");
+      setActivePanel(source === "terminal" ? "terminal" : "output");
       setTerminalVisible(true);
       setRunState("loading");
-      if (source === "toolbar")
-        setConsoleLines([
-          {
-            id: ++outputId.current,
-            text: `${buildOnly ? "make" : "run"} ${targetFile.replace(/\.c$/, "")}`,
-            kind: "command",
-          },
-        ]);
+      if (source === "toolbar") setConsoleLines([]);
       try {
         const result = await compileAndRunC(code, "", cLibraries);
         if (result.compilerOutput)
@@ -929,14 +908,7 @@ export default function Home() {
         setActivePanel("terminal");
         setTerminalVisible(true);
         setRunState("waiting-input");
-        if (source === "toolbar")
-          setConsoleLines([
-            {
-              id: ++outputId.current,
-              text: `python ${targetFile}`,
-              kind: "command",
-            },
-          ]);
+        if (source === "toolbar") setConsoleLines([]);
         return;
       }
       executeCode(code, targetFile, [], source);
@@ -1341,7 +1313,7 @@ export default function Home() {
           </span>
           <span className="brand-copy">
             <span className="brand-name">DevLab</span>
-            <span className="brand-tagline">Cloud IDE</span>
+            <span className="brand-tagline">Python Online Compiler</span>
           </span>
         </button>
         <div className="topbar-divider" />
@@ -1407,42 +1379,28 @@ export default function Home() {
       </header>
 
       <div className="ide-body">
-        <nav className="activity-bar" aria-label="Workspace tools">
+        <nav className="activity-bar language-rail" aria-label="Languages">
           <button
-            className={`activity-button ${sidebarOpen ? "active" : ""}`}
-            onClick={() => setSidebarOpen((open) => !open)}
-            aria-label="Toggle file explorer"
-            title="Explorer"
+            className={`activity-button language-button ${workspace.activeFile.endsWith(".py") ? "active" : ""}`}
+            onClick={() => {
+              const pythonFile = fileNames.find((name) => name.endsWith(".py"));
+              if (pythonFile) selectFile(pythonFile);
+            }}
+            aria-label="Open Python file"
+            title="Python"
           >
-            <Files size={20} />
+            <LanguageFileIcon name="main.py" />
           </button>
           <button
-            className="activity-button"
-            onClick={() =>
-              document
-                .querySelector<HTMLTextAreaElement>(".code-textarea")
-                ?.focus()
-            }
-            aria-label="Focus editor"
-            title="Focus editor"
+            className={`activity-button language-button ${workspace.activeFile.endsWith(".c") ? "active" : ""}`}
+            onClick={() => {
+              const cFile = fileNames.find((name) => name.endsWith(".c"));
+              if (cFile) selectFile(cFile);
+            }}
+            aria-label="Open C file"
+            title="C"
           >
-            <Search size={19} />
-          </button>
-          <div className="activity-spacer" />
-          <button
-            className="activity-button activity-python"
-            onClick={() => setPackageManagerOpen(true)}
-            title="Manage Python packages and C libraries"
-          >
-            <Package size={18} />
-          </button>
-          <button
-            className={`activity-button ${terminalVisible ? "activity-terminal-active" : ""}`}
-            onClick={() => setTerminalVisible((visible) => !visible)}
-            aria-label={`${terminalVisible ? "Hide" : "Show"} terminal`}
-            title="Terminal · Ctrl+~"
-          >
-            <TerminalSquare size={18} />
+            <LanguageFileIcon name="main.c" />
           </button>
         </nav>
 
@@ -1634,8 +1592,36 @@ export default function Home() {
             {!openFiles.length && (
               <span className="editor-tabs-empty">No open files</span>
             )}
+            <button className="subtle-icon editor-new-file" onClick={createFile} title="New file" aria-label="New file">
+              <Plus size={15} />
+            </button>
+            <div className="compiler-toolbar-actions">
+              <button className="compiler-tool-button" onClick={() => uploadInputRef.current?.click()} title="Open source file" aria-label="Open source file">
+                <FolderOpen size={15} />
+              </button>
+              <button className="compiler-tool-button" onClick={() => setTheme((current) => current === "dark" ? "light" : "dark")} title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`} aria-label="Toggle editor theme">
+                <Palette size={15} />
+              </button>
+              <button className="compiler-tool-button" onClick={resetWorkspace} title="Restore starter files" aria-label="Restore starter files">
+                <Settings2 size={15} />
+              </button>
+              <button className="compiler-tool-button" onClick={() => setPackageManagerOpen(true)} title="Packages" aria-label="Manage packages">
+                <Package size={15} />
+              </button>
+              <button className="compiler-tool-button" onClick={downloadProject} title="Download project" aria-label="Download project">
+                <Download size={15} />
+              </button>
+              <button className="compiler-tool-button" onClick={() => setTerminalVisible((visible) => !visible)} title={`${terminalVisible ? "Hide" : "Show"} output`} aria-label={`${terminalVisible ? "Hide" : "Show"} output`}>
+                <TerminalSquare size={15} />
+              </button>
+              <button className="compiler-tool-button compiler-run-button" onClick={() => isRunning ? stopRun() : runCode()}>
+                {isRunning ? <Square size={14} /> : <Play size={14} fill="currentColor" />}
+                {isRunning ? "Stop" : "Run"}
+              </button>
+            </div>
           </div>
 
+          <div className="compiler-split" style={{ "--output-width": `${outputPanelWidth}%` } as CSSProperties}>
           <section className="editor-region" aria-label="Python code editor">
             {searchOpen && (
               <div className="search-panel">
@@ -1728,33 +1714,39 @@ export default function Home() {
           {terminalVisible && (
             <section
               className="terminal-panel"
-              aria-label="Terminal"
-              style={{ flexBasis: `${terminalHeight}px` }}
+              aria-label="Output"
             >
               <div
                 className="terminal-resize-handle"
                 role="separator"
-                aria-orientation="horizontal"
-                aria-label="Resize terminal panel"
-                aria-valuemin={150}
-                aria-valuemax={maxTerminalHeight()}
-                aria-valuenow={terminalHeight}
+                aria-orientation="vertical"
+                aria-label="Resize output panel"
+                aria-valuemin={30}
+                aria-valuemax={70}
+                aria-valuenow={outputPanelWidth}
                 tabIndex={0}
                 onPointerDown={(event) => {
                   if (event.button !== 0) return;
                   event.preventDefault();
+                  const containerWidth = event.currentTarget.closest(".compiler-split")?.clientWidth ?? 1;
+                  const containerHeight = event.currentTarget.closest(".compiler-split")?.clientHeight ?? 1;
                   terminalResizeStart.current = {
+                    x: event.clientX,
                     y: event.clientY,
-                    height: terminalHeight,
+                    width: outputPanelWidth,
+                    containerWidth,
+                    containerHeight,
                   };
                   event.currentTarget.setPointerCapture(event.pointerId);
                 }}
                 onPointerMove={(event) => {
                   const start = terminalResizeStart.current;
                   if (!start) return;
-                  setTerminalHeight(
-                    Math.min(maxTerminalHeight(), Math.max(150, start.height + start.y - event.clientY)),
-                  );
+                  const stacked = window.matchMedia("(max-width: 760px)").matches;
+                  const delta = stacked
+                    ? ((start.y - event.clientY) / start.containerHeight) * 100
+                    : ((start.x - event.clientX) / start.containerWidth) * 100;
+                  setOutputPanelWidth(Math.min(70, Math.max(30, start.width + delta)));
                 }}
                 onPointerUp={(event) => {
                   terminalResizeStart.current = null;
@@ -1762,11 +1754,12 @@ export default function Home() {
                     event.currentTarget.releasePointerCapture(event.pointerId);
                 }}
                 onKeyDown={(event) => {
-                  if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                  const stacked = window.matchMedia("(max-width: 760px)").matches;
+                  const previous = stacked ? "ArrowUp" : "ArrowLeft";
+                  const next = stacked ? "ArrowDown" : "ArrowRight";
+                  if (event.key !== previous && event.key !== next) return;
                   event.preventDefault();
-                  setTerminalHeight((height) =>
-                    Math.min(maxTerminalHeight(), Math.max(150, height + (event.key === "ArrowUp" ? 24 : -24))),
-                  );
+                  setOutputPanelWidth((width) => Math.min(70, Math.max(30, width + (event.key === previous ? 2 : -2))));
                 }}
               />
               <div className="terminal-topbar">
@@ -1861,11 +1854,11 @@ export default function Home() {
                   )}
                   <button
                     className="subtle-icon"
-                    onClick={() => setTerminalHeight(terminalMaximized ? defaultTerminalHeight() : maxTerminalHeight())}
+                    onClick={() => setOutputPanelWidth(terminalMaximized ? 50 : 70)}
                     title={terminalMaximized ? "Restore panel" : "Maximize panel"}
                     aria-label={terminalMaximized ? "Restore terminal panel" : "Maximize terminal panel"}
                   >
-                    {terminalMaximized ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+                    {terminalMaximized ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
                   </button>
                   <button
                     className="subtle-icon"
@@ -2049,6 +2042,7 @@ export default function Home() {
               </div>
             </section>
           )}
+          </div>
 
           <footer className="statusbar">
             <div className="status-left">
