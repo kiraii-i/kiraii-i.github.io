@@ -275,7 +275,9 @@ function formatPythonTraceback(
 export default function Home() {
   const [workspace, setWorkspace] = useState(readSavedWorkspace);
   const [projectName, setProjectName] = useState(readSavedProjectName);
-  const [openFiles, setOpenFiles] = useState<string[]>(() => [workspace.activeFile]);
+  const [openFiles, setOpenFiles] = useState<string[]>(() =>
+    Object.keys(workspace.files),
+  );
   const [projectExpanded, setProjectExpanded] = useState(true);
   const [packages, setPackages] = useState(readSavedPackages);
   const [cLibraries, setCLibraries] = useState(readSavedCLibraries);
@@ -1313,7 +1315,7 @@ export default function Home() {
           </span>
           <span className="brand-copy">
             <span className="brand-name">DevLab</span>
-            <span className="brand-tagline">Python Online Compiler</span>
+            <span className="brand-tagline">Cloud IDE</span>
           </span>
         </button>
         <div className="topbar-divider" />
@@ -1379,31 +1381,6 @@ export default function Home() {
       </header>
 
       <div className="ide-body">
-        <nav className="activity-bar language-rail" aria-label="Languages">
-          <button
-            className={`activity-button language-button ${workspace.activeFile.endsWith(".py") ? "active" : ""}`}
-            onClick={() => {
-              const pythonFile = fileNames.find((name) => name.endsWith(".py"));
-              if (pythonFile) selectFile(pythonFile);
-            }}
-            aria-label="Open Python file"
-            title="Python"
-          >
-            <LanguageFileIcon name="main.py" />
-          </button>
-          <button
-            className={`activity-button language-button ${workspace.activeFile.endsWith(".c") ? "active" : ""}`}
-            onClick={() => {
-              const cFile = fileNames.find((name) => name.endsWith(".c"));
-              if (cFile) selectFile(cFile);
-            }}
-            aria-label="Open C file"
-            title="C"
-          >
-            <LanguageFileIcon name="main.c" />
-          </button>
-        </nav>
-
         <aside
           className={`explorer ${sidebarOpen ? "explorer-open" : "explorer-closed"}`}
         >
