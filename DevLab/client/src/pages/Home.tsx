@@ -47,8 +47,8 @@ import {
 } from "@/lib/cRuntime";
 
 type WorkspaceFiles = Record<string, string>;
-type OutputKind = "command" | "stdout" | "stderr" | "result" | "system";
-type OutputLine = { id: number; text: string; kind: OutputKind };
+type OutputKind = "command" | "stdout" | "stderr" | "result" | "system" | "files";
+type OutputLine = { id: number; text: string; kind: OutputKind; files?: string[] };
 type RunState =
   "idle" | "loading" | "running" | "waiting-input" | "done" | "error";
 type ThemeKey = "dark" | "light";
@@ -195,25 +195,39 @@ function downloadText(filename: string, text: string) {
   URL.revokeObjectURL(url);
 }
 
+const NERD_GLYPHS = {
+  apple: "\uf179",
+  branch: "\uf418",
+  c: "\ue771",
+  cloud: "\uebaa",
+  file: "\uf4a5",
+  folder: "\uf4d3",
+  markdown: "\uf15c",
+  python: "\ue73c",
+};
+
+function NerdIcon({ glyph, className = "" }: { glyph: string; className?: string }) {
+  return <span className={`nerd-icon ${className}`.trim()} aria-hidden="true">{glyph}</span>;
+}
+
+function getNerdFileIcon(name: string) {
+  const extension = name.toLowerCase().split(".").pop();
+  if (extension === "py") return { glyph: NERD_GLYPHS.python, kind: "python" };
+  if (extension === "c") return { glyph: NERD_GLYPHS.c, kind: "c" };
+  if (extension === "md") return { glyph: NERD_GLYPHS.markdown, kind: "markdown" };
+  return { glyph: NERD_GLYPHS.file, kind: "file" };
+}
+
 function LanguageFileIcon({ name }: { name: string }) {
   const isPython = name.toLowerCase().endsWith(".py");
-  if (isPython) {
-    return (
-      <img
-        className="language-file-icon python-file-icon"
-        src="/brand/python-logo.svg"
-        alt="Python file"
-        draggable={false}
-      />
-    );
-  }
   return (
-    <img
-      className="language-file-icon c-file-icon"
-      src="/brand/c-logo.svg"
-      alt="C file"
-      draggable={false}
-    />
+    <span
+      className={`language-file-icon nerd-icon ${isPython ? "python-file-icon" : "c-file-icon"}`}
+      role="img"
+      aria-label={isPython ? "Python file" : "C file"}
+    >
+      {isPython ? NERD_GLYPHS.python : NERD_GLYPHS.c}
+    </span>
   );
 }
 
@@ -358,6 +372,22 @@ export default function Home() {
       { id: ++outputId.current, text, kind },
     ]);
   }, []);
+
+  const appendFileList = (files: string[]) => {
+    if (!files.length) {
+      appendOutput("No source files.", "stdout");
+      return;
+    }
+    setConsoleLines((current) => [
+      ...current,
+      {
+        id: ++outputId.current,
+        text: files.join("    "),
+        kind: "files",
+        files,
+      },
+    ]);
+  };
 
   const downloadProject = () => {
     const archiveFiles: Record<string, Uint8Array> = {};
@@ -1093,7 +1123,7 @@ export default function Home() {
     }
 
     if (commandName === "ls" || commandName === "dir") {
-      appendOutput(fileNames.join("    ") || "No source files.", "stdout");
+      appendFileList(fileNames);
       return;
     }
     if (commandName === "pwd") {
@@ -1730,6 +1760,14 @@ export default function Home() {
                 }}
               />
               <div className="terminal-topbar">
+                <div className="terminal-window-controls" aria-hidden="true">
+                  <span className="terminal-window-light terminal-window-close" />
+                  <span className="terminal-window-light terminal-window-minimize" />
+                  <span className="terminal-window-light terminal-window-expand" />
+                </div>
+                <div className="terminal-window-title" aria-hidden="true">
+                  {projectName.trim() || "DevLab"} — terminal
+                </div>
                 <div className="terminal-tabs">
                   <button
                     className={`terminal-tab ${activePanel === "problems" ? "terminal-tab-active" : ""}`}
@@ -1893,10 +1931,29 @@ export default function Home() {
                             key={line.id}
                             className={`output-line output-${line.kind}`}
                           >
-                            {line.kind === "command" && (
-                              <span className="prompt-chevron">›</span>
+                            {line.kind === "files" ? (
+                              <div className="output-file-grid" aria-label="Workspace files">
+                                {line.files?.map((name) => {
+                                  const icon = getNerdFileIcon(name);
+                                  return (
+                                    <span
+                                      key={name}
+                                      className={`output-file-item output-file-${icon.kind}`}
+                                    >
+                                      <NerdIcon glyph={icon.glyph} className="output-file-icon" />
+                                      <span>{name}</span>
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <>
+                                {line.kind === "command" && (
+                                  <span className="prompt-chevron">›</span>
+                                )}
+                                {line.text}
+                              </>
                             )}
-                            {line.text}
                           </div>
                         ))}
                         {runState === "loading" && (
@@ -1915,6 +1972,27 @@ export default function Home() {
                     ) : terminalFindOpen && terminalFindQuery.trim() ? (
                       <div className="terminal-no-match">No matching output lines</div>
                     ) : null}
+                    {activePanel === "terminal" && (
+                      <div className="terminal-session-line" aria-label="Terminal session">
+                        <NerdIcon glyph={NERD_GLYPHS.apple} className="terminal-session-host" />
+                        <span className="terminal-session-path">
+                          {workspacePath.replace(/^\/workspace/, "~")}
+                        </span>
+                        <span className="terminal-session-muted">on</span>
+                        <span className="terminal-session-branch">
+                          <NerdIcon glyph={NERD_GLYPHS.branch} /> main
+                        </span>
+                        <span className="terminal-session-muted">via</span>
+                        <span className="terminal-session-python">
+                          <NerdIcon glyph={workspace.activeFile.endsWith(".c") ? NERD_GLYPHS.c : NERD_GLYPHS.python} />
+                          {workspace.activeFile.endsWith(".c") ? C_COMPILER_LABEL : "Python 3.12"}
+                        </span>
+                        <span className="terminal-session-muted">via</span>
+                        <span className="terminal-session-runtime">
+                          <NerdIcon glyph={NERD_GLYPHS.cloud} /> browser runtime
+                        </span>
+                      </div>
+                    )}
                     {activePanel === "terminal" && (pendingInputPrompts ? (
                       <div className="terminal-input-row">
                         <span className="terminal-input-label">
@@ -1939,7 +2017,7 @@ export default function Home() {
                       </div>
                     ) : (
                       <div className="terminal-command-row">
-                        <span className="terminal-command-prompt">{workspacePath} ❯</span>
+                        <span className="terminal-command-prompt" aria-hidden="true">❯</span>
                         <input
                           value={commandInput}
                           onChange={(event) => setCommandInput(event.target.value)}

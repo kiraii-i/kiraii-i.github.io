@@ -1,0 +1,191 @@
+@font-face {
+  font-family: "Nerd Symbols";
+  src: url("/fonts/nerd-icons.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+.nerd-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  font-family: "Nerd Symbols", sans-serif;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.language-file-icon.nerd-icon { width: 17px; height: 17px; font-size: 16px; }
+.python-file-icon { color: #f4c84a; filter: none; }
+.c-file-icon { color: #65a7ef; filter: none; }
+
+.terminal-panel {
+  container-name: terminal;
+  container-type: inline-size;
+  border: 1px solid #2b2c31;
+  border-radius: 10px;
+  background: #17181b;
+}
+.terminal-topbar {
+  position: relative;
+  height: 44px;
+  flex-basis: 44px;
+  padding: 0 14px;
+  background: #202126;
+  border-bottom-color: #2c2d32;
+  border-radius: 9px 9px 0 0;
+}
+.terminal-window-controls {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  margin-right: 15px;
+  z-index: 1;
+}
+.terminal-window-light {
+  width: 10px;
+  height: 10px;
+  display: block;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #0003;
+}
+.terminal-window-close { background: #ff5f57; }
+.terminal-window-minimize { background: #febc2e; }
+.terminal-window-expand { background: #28c840; }
+.terminal-window-title {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 0;
+  color: #92949c;
+  font: 11px var(--font-code);
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.terminal-tabs,
+.terminal-actions { position: relative; z-index: 1; }
+.terminal-tabs { gap: 15px; }
+.terminal-tab { color: #858993; font-size: 10px; }
+.terminal-tab-active { color: #e0e2e7; }
+.terminal-tab-active::after { background: #59a7ee; }
+.terminal-runtime-label,
+.terminal-runtime-label svg { color: #c7c9cf; }
+.terminal-content {
+  padding: 16px 18px 14px;
+  color: #d2d5dc;
+  background: #17181b;
+  font: 13px/1.65 var(--font-code), "Nerd Symbols", monospace;
+}
+.output-lines { gap: 3px; color: #d2d5dc; }
+.output-command { color: #c2c5cd; }
+.output-stdout { color: #e2e4e9; }
+.output-stderr { color: #f09595; }
+.prompt-chevron,
+.terminal-command-prompt { color: #58ca91; }
+.terminal-session-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 9px;
+  margin: 2px 0 7px;
+  color: #c6c8ce;
+  font: 12px/1.55 var(--font-code), "Nerd Symbols", monospace;
+}
+.terminal-session-line .nerd-icon { font-size: 16px; }
+.terminal-session-host { color: #eef0f3; font-size: 19px !important; }
+.terminal-session-path { color: #78b8f3; }
+.terminal-session-muted { color: #7d818a; }
+.terminal-session-branch { color: #c99be2; }
+.terminal-session-python { color: #f2ce5c; }
+.terminal-session-runtime { color: #61aafa; }
+.terminal-command-row {
+  min-height: 25px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: transparent;
+}
+.terminal-command-prompt { flex: 0 0 auto; font: 17px/1 var(--font-code); }
+.terminal-command-row input,
+.terminal-input-row input { color: #e1e3e8; background: transparent; }
+.output-file-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, max-content));
+  align-items: center;
+  gap: 8px 28px;
+  padding: 2px 0;
+  white-space: nowrap;
+}
+.output-file-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #e0e2e7;
+  font: 13px/1.55 var(--font-code), "Nerd Symbols", monospace;
+}
+.output-file-icon { font-size: 18px; }
+.output-file-python .output-file-icon { color: #f4c84a; }
+.output-file-c .output-file-icon { color: #65a7ef; }
+.output-file-markdown .output-file-icon { color: #e1e3e8; }
+.output-file-file .output-file-icon { color: #9da3ad; }
+
+/* Keep the terminal chrome dark in both IDE themes. */
+.ide-shell[data-theme] .terminal-panel {
+  background: #17181b;
+  border-color: #2b2c31;
+}
+.ide-shell[data-theme] .terminal-topbar {
+  background: #202126;
+  border-bottom-color: #2c2d32;
+}
+.ide-shell[data-theme] .terminal-content,
+.ide-shell[data-theme] .terminal-command-row,
+.ide-shell[data-theme] .terminal-input-row {
+  color: #d2d5dc;
+  background: #17181b;
+}
+.ide-shell[data-theme] .terminal-tab { color: #858993; }
+.ide-shell[data-theme] .terminal-tab-active { color: #e0e2e7; }
+.ide-shell[data-theme] .terminal-tab-active::after { background: #59a7ee; }
+.ide-shell[data-theme] .terminal-runtime-label,
+.ide-shell[data-theme] .terminal-runtime-label svg,
+.ide-shell[data-theme] .terminal-command-row input,
+.ide-shell[data-theme] .terminal-input-row input,
+.ide-shell[data-theme] .terminal-input-label { color: #e1e3e8; }
+.ide-shell[data-theme] .terminal-find-row,
+.ide-shell[data-theme] .terminal-actions-menu {
+  color: #d2d5dc;
+  background: #24252a;
+  border-color: #393a41;
+}
+.ide-shell[data-theme] .terminal-actions-menu button { color: #d2d5dc; }
+.ide-shell[data-theme] .terminal-actions-menu button:hover:not(:disabled) { background: #33343b; }
+.ide-shell[data-theme] .terminal-command-prompt { color: #58ca91; }
+
+@media (max-width: 520px) {
+  .terminal-topbar { padding: 0 8px; }
+  .terminal-window-controls { gap: 5px; margin-right: 9px; }
+  .terminal-window-light { width: 8px; height: 8px; }
+  .terminal-window-title { display: none; }
+  .terminal-tabs { gap: 10px; }
+  .terminal-content { padding: 12px 10px; }
+  .terminal-session-line { gap: 4px 7px; font-size: 10px; }
+  .terminal-session-line .nerd-icon { font-size: 14px; }
+  .terminal-session-host { font-size: 16px !important; }
+  .output-file-grid { grid-template-columns: repeat(auto-fit, minmax(120px, max-content)); gap: 7px 16px; }
+  .output-file-item { gap: 6px; font-size: 11px; }
+}
+
+@container terminal (max-width: 700px) {
+  .terminal-window-title { display: none; }
+  .terminal-window-controls { gap: 5px; margin-right: 8px; }
+  .terminal-window-light { width: 8px; height: 8px; }
+  .terminal-tabs { gap: 9px; }
+  .terminal-session-line { gap: 4px 7px; font-size: 10px; }
+  .terminal-session-line .nerd-icon { font-size: 14px; }
+  .terminal-session-host { font-size: 16px !important; }
+}
