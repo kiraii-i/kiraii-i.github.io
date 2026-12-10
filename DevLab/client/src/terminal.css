@@ -92,16 +92,14 @@
   align-items: center;
   gap: 5px 9px;
   margin: 2px 0 7px;
-  color: #c6c8ce;
+  color: #dcDEdf;
   font: 12px/1.55 var(--font-code), "Nerd Symbols", monospace;
 }
 .terminal-session-line .nerd-icon { font-size: 16px; }
-.terminal-session-host { color: #eef0f3; font-size: 19px !important; }
-.terminal-session-path { color: #78b8f3; }
-.terminal-session-muted { color: #7d818a; }
-.terminal-session-branch { color: #c99be2; }
-.terminal-session-python { color: #f2ce5c; }
-.terminal-session-runtime { color: #61aafa; }
+.terminal-session-path,
+.terminal-session-runtime { color: #0a9dbb; }
+.terminal-session-muted { color: #aab1bd; }
+.terminal-session-python { color: #f6b750; }
 .terminal-command-row {
   min-height: 25px;
   display: flex;
@@ -175,7 +173,6 @@
   .terminal-content { padding: 12px 10px; }
   .terminal-session-line { gap: 4px 7px; font-size: 10px; }
   .terminal-session-line .nerd-icon { font-size: 14px; }
-  .terminal-session-host { font-size: 16px !important; }
   .output-file-grid { grid-template-columns: repeat(auto-fit, minmax(120px, max-content)); gap: 7px 16px; }
   .output-file-item { gap: 6px; font-size: 11px; }
 }
@@ -187,5 +184,4 @@
   .terminal-tabs { gap: 9px; }
   .terminal-session-line { gap: 4px 7px; font-size: 10px; }
   .terminal-session-line .nerd-icon { font-size: 14px; }
-  .terminal-session-host { font-size: 16px !important; }
 }

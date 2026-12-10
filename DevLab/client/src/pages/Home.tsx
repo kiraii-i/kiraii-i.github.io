@@ -196,8 +196,6 @@ function downloadText(filename: string, text: string) {
 }
 
 const NERD_GLYPHS = {
-  apple: "\uf179",
-  branch: "\uf418",
   c: "\ue771",
   cloud: "\uebaa",
   file: "\uf4a5",
@@ -1974,13 +1972,8 @@ export default function Home() {
                     ) : null}
                     {activePanel === "terminal" && (
                       <div className="terminal-session-line" aria-label="Terminal session">
-                        <NerdIcon glyph={NERD_GLYPHS.apple} className="terminal-session-host" />
                         <span className="terminal-session-path">
                           {workspacePath.replace(/^\/workspace/, "~")}
-                        </span>
-                        <span className="terminal-session-muted">on</span>
-                        <span className="terminal-session-branch">
-                          <NerdIcon glyph={NERD_GLYPHS.branch} /> main
                         </span>
                         <span className="terminal-session-muted">via</span>
                         <span className="terminal-session-python">
