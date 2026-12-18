@@ -34,3 +34,12 @@ jobs:
           name: DevLab-Windows
           path: DevLab/release/*
           if-no-files-found: error
+      - name: Publish Windows release assets
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            DevLab/release/DevLab-Setup-*.exe
+            DevLab/release/DevLab-Portable-*.exe
