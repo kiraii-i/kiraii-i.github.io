@@ -16,7 +16,7 @@ type Props = {
   onClose: () => void;
 };
 
-type ManagerTab = "python" | "c";
+type ManagerTab = "python" | "c" | "cpp" | "csharp";
 
 const pythonSuggestions = [
   { name: "numpy", summary: "Arrays and numerical computing" },
@@ -135,6 +135,8 @@ export default function PackageManager({
           >
             C <span>{cLibraries.length}</span>
           </button>
+          <button role="tab" aria-selected={tab === "cpp"} className={tab === "cpp" ? "package-tab-active" : ""} onClick={() => setTab("cpp")}>C++ <span>STL</span></button>
+          <button role="tab" aria-selected={tab === "csharp"} className={tab === "csharp" ? "package-tab-active" : ""} onClick={() => setTab("csharp")}>C# <span>BCL</span></button>
         </div>
 
         {tab === "python" ? (
@@ -258,7 +260,7 @@ export default function PackageManager({
               remaining packages.
             </div>
           </>
-        ) : (
+        ) : tab === "c" ? (
           <>
             <div className="c-library-intro">
               These are real C standard-library headers supplied by GCC.
@@ -311,6 +313,23 @@ export default function PackageManager({
               DevLab adds to each C build. Third-party libraries are not
               advertised unless they are available in that compiler environment.
             </div>
+          </>
+        ) : (
+          <>
+            <div className="c-library-intro">
+              {tab === "cpp" ? "C++ standard library (STL) is supplied by GCC and is available without a download." : "C# Base Class Library is supplied by Mono and is available without a NuGet download."}
+            </div>
+            <div className="package-list-heading"><span>{tab === "cpp" ? "C++ STANDARD LIBRARY" : "C# BASE CLASS LIBRARY"}</span><span>BUILT-IN</span></div>
+            <div className="package-list c-library-catalog">
+              {(tab === "cpp" ? ["iostream", "vector", "string", "algorithm", "map", "set", "memory", "filesystem", "cmath", "chrono"] : ["System", "System.Collections.Generic", "System.IO", "System.Linq", "System.Math", "System.Net.Http", "System.Text", "System.Threading.Tasks"]).map((name) => (
+                <div className="package-row c-library-row" key={name}>
+                  <div className="package-row-icon"><Package size={14} /></div>
+                  <div className="package-row-copy"><strong>{name}</strong><span>Compiler-provided standard library; no package installation required.</span></div>
+                  <Check className="package-ready" size={15} />
+                </div>
+              ))}
+            </div>
+            <div className="package-footnote">Third-party C++ packages and NuGet packages are not installed by this browser-only workspace. Add includes or using directives directly and use a compatible remote compiler environment.</div>
           </>
         )}
       </section>

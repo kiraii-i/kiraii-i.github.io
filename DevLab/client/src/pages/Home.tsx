@@ -41,10 +41,15 @@ import {
   type PackageStatus,
 } from "@/lib/pythonRuntime";
 import {
-  compileAndRunC,
-  C_COMPILER_LABEL,
   C_LIBRARY_CATALOG,
 } from "@/lib/cRuntime";
+import {
+  compileAndRunNative,
+  languageForFile,
+  nativeStarter,
+  NATIVE_PROFILES,
+  type NativeLanguage,
+} from "@/lib/nativeRuntime";
 
 type WorkspaceFiles = Record<string, string>;
 type OutputKind = "command" | "stdout" | "stderr" | "result" | "system" | "files";
@@ -72,6 +77,8 @@ const themes: { id: ThemeKey; label: string }[] = [
 const starterFiles: WorkspaceFiles = {
   "main.py": `print("Hello World")\n`,
   "main.c": `#include <stdio.h>\n\nint main(void) {\n    printf("Hello from C!\\n");\n    return 0;\n}\n`,
+  "main.cpp": nativeStarter("cpp", "main.cpp"),
+  "main.cs": nativeStarter("csharp", "main.cs"),
 };
 
 function readMigratedStorage(key: string, legacyKey?: string) {
@@ -102,7 +109,7 @@ function readSavedWorkspace(): { files: WorkspaceFiles; activeFile: string } {
       };
       if (parsed.files && Object.keys(parsed.files).length > 0) {
         const files = { ...parsed.files };
-        if (!Object.keys(files).some((name) => name.endsWith(".c"))) {
+        if (!Object.keys(files).some((name) => languageForFile(name) === "c")) {
           files["main.c"] = starterFiles["main.c"];
         }
         const activeFile =
@@ -197,6 +204,8 @@ function downloadText(filename: string, text: string) {
 
 const NERD_GLYPHS = {
   c: "\ue771",
+  cpp: "\ue7b2",
+  csharp: "\ue7b2",
   cloud: "\uebaa",
   file: "\uf4a5",
   folder: "\uf4d3",
@@ -209,24 +218,21 @@ function NerdIcon({ glyph, className = "" }: { glyph: string; className?: string
 }
 
 function getNerdFileIcon(name: string) {
-  const extension = name.toLowerCase().split(".").pop();
+  const extension = name.toLowerCase().split(".").pop() ?? "";
   if (extension === "py") return { glyph: NERD_GLYPHS.python, kind: "python" };
   if (extension === "c") return { glyph: NERD_GLYPHS.c, kind: "c" };
+  if (["cpp", "cc", "cxx", "hpp", "hh", "hxx"].includes(extension)) return { glyph: NERD_GLYPHS.cpp, kind: "cpp" };
+  if (extension === "cs") return { glyph: NERD_GLYPHS.csharp, kind: "csharp" };
   if (extension === "md") return { glyph: NERD_GLYPHS.markdown, kind: "markdown" };
   return { glyph: NERD_GLYPHS.file, kind: "file" };
 }
 
 function LanguageFileIcon({ name }: { name: string }) {
-  const isPython = name.toLowerCase().endsWith(".py");
-  return (
-    <span
-      className={`language-file-icon nerd-icon ${isPython ? "python-file-icon" : "c-file-icon"}`}
-      role="img"
-      aria-label={isPython ? "Python file" : "C file"}
-    >
-      {isPython ? NERD_GLYPHS.python : NERD_GLYPHS.c}
-    </span>
-  );
+  const language = languageForFile(name);
+  const isPython = language === "python";
+  const glyph = isPython ? NERD_GLYPHS.python : language === "c" ? NERD_GLYPHS.c : language === "csharp" ? NERD_GLYPHS.csharp : NERD_GLYPHS.cpp;
+  const label = language === "python" ? "Python" : language === "c" ? "C" : language === "cpp" ? "C++" : language === "csharp" ? "C#" : "Source";
+  return <span className={`language-file-icon nerd-icon ${isPython ? "python-file-icon" : "c-file-icon"}`} role="img" aria-label={`${label} file`}>{glyph}</span>;
 }
 
 function getPythonErrorLine(text: string): number | null {
@@ -408,7 +414,7 @@ export default function Home() {
     event: ChangeEvent<HTMLInputElement>,
   ) => {
     const files = Array.from(event.target.files ?? []).filter((file) =>
-      /\.(py|c)$/i.test(file.name),
+      /\.(py|c|cpp|cc|cxx|hpp|hh|hxx|cs)$/i.test(file.name),
     );
     event.target.value = "";
     if (!files.length) return;
@@ -668,12 +674,12 @@ export default function Home() {
   };
 
   const createFile = () => {
-    const rawName = window.prompt("Name your Python or C file", "new_file.py");
+    const rawName = window.prompt("Name your Python, C, C++ or C# file", "new_file.cpp");
     if (!rawName) return;
     const name = rawName.trim();
-    if (!/^[a-zA-Z0-9_-]+\.(py|c)$/.test(name)) {
+    if (!/^[a-zA-Z0-9_-]+\.(py|c|cpp|cc|cxx|hpp|hh|hxx|cs)$/.test(name)) {
       window.alert(
-        "Use a simple filename ending in .py or .c (letters, numbers, _ or -).",
+        "Use a simple filename ending in .py, .c, .cpp, .cc, .cxx, .hpp, .hh, .hxx or .cs.",
       );
       return;
     }
@@ -686,9 +692,7 @@ export default function Home() {
       activeFile: name,
       files: {
         ...current.files,
-        [name]: name.endsWith(".c")
-          ? `#include <stdio.h>\n\nint main(void) {\n    return 0;\n}\n`
-          : `# ${name}\n\n`,
+        [name]: languageForFile(name) === "python" ? `# ${name}\n\n` : nativeStarter(languageForFile(name) as NativeLanguage, name),
       },
     }));
     setCursorPosition({ line: 1, column: 1 });
@@ -734,9 +738,9 @@ export default function Home() {
     const value = window.prompt("Rename source file", oldName);
     if (value === null) return;
     const newName = value.trim();
-    if (!/^[a-zA-Z0-9_-]+\.(py|c)$/.test(newName)) {
+    if (!/^[a-zA-Z0-9_-]+\.(py|c|cpp|cc|cxx|hpp|hh|hxx|cs)$/.test(newName)) {
       window.alert(
-        "Use a simple filename ending in .py or .c (letters, numbers, _ or -).",
+        "Use a simple filename ending in .py, .c, .cpp, .cc, .cxx, .hpp, .hh, .hxx or .cs.",
       );
       return;
     }
@@ -749,9 +753,9 @@ export default function Home() {
       ...workspace.files,
       [newName]: workspace.files[oldName],
     };
-    if (oldName.endsWith(".c")) {
-      const oldArtifact = oldName.slice(0, -2);
-      const newArtifact = newName.slice(0, -2);
+    if (languageForFile(oldName) !== "python" && languageForFile(oldName) !== "unknown") {
+      const oldArtifact = oldName.replace(/\.[^.]+$/, "");
+      const newArtifact = newName.replace(/\.[^.]+$/, "");
       setCompiledArtifacts((current) => {
         const next = { ...current };
         if (next[oldArtifact]) {
@@ -833,7 +837,7 @@ export default function Home() {
     [ensureWorker, packages],
   );
 
-  const executeC = useCallback(
+  const executeNative = useCallback(
     async (
       code: string,
       targetFile: string,
@@ -846,7 +850,9 @@ export default function Home() {
       setRunState("loading");
       if (source === "toolbar") setConsoleLines([]);
       try {
-        const result = await compileAndRunC(code, "", cLibraries);
+        const language = languageForFile(targetFile);
+        if (language === "python" || language === "unknown") throw new Error("Unsupported native source file.");
+        const result = await compileAndRunNative(language, code);
         if (result.compilerOutput)
           appendOutput(result.compilerOutput, "stdout");
         if (result.compilerError) {
@@ -854,10 +860,10 @@ export default function Home() {
           setRunState("error");
           return;
         }
-        const artifact = targetFile.replace(/\.c$/, "");
+        const artifact = targetFile.replace(/\.[^.]+$/, "");
         setCompiledArtifacts((current) => ({
           ...current,
-          [artifact]: `${C_COMPILER_LABEL} · ${new Date().toLocaleTimeString()}`,
+          [artifact]: `${NATIVE_PROFILES[language].label} · ${new Date().toLocaleTimeString()}`,
         }));
         if (!buildOnly) {
           if (result.programOutput)
@@ -871,7 +877,7 @@ export default function Home() {
         appendOutput(
           error instanceof Error
             ? error.message
-            : "C compiler service is unavailable.",
+            : "Native compiler service is unavailable.",
           "stderr",
         );
         setRunState("error");
@@ -893,12 +899,12 @@ export default function Home() {
       )
         return;
       const code = workspace.files[targetFile];
-      if (targetFile.endsWith(".c")) {
+      if (languageForFile(targetFile) !== "python" && languageForFile(targetFile) !== "unknown") {
         if (code === undefined) {
-          appendOutput(`No such C file: ${targetFile}`, "stderr");
+          appendOutput(`No such source file: ${targetFile}`, "stderr");
           return;
         }
-        void executeC(code, targetFile, false, source);
+        void executeNative(code, targetFile, false, source);
         return;
       }
       if (!targetFile || code === undefined) {
@@ -932,7 +938,7 @@ export default function Home() {
     },
     [
       appendOutput,
-      executeC,
+      executeNative,
       executeCode,
       packageBusy,
       runState,
@@ -1080,15 +1086,14 @@ export default function Home() {
     appendOutput(command, "command");
 
     if (commandName === "make") {
-      const requested = args[0] ?? workspace.activeFile.replace(/\.c$/, "");
-      const targetFile = requested.endsWith(".c")
-        ? requested
-        : `${requested}.c`;
+      const requested = args[0] ?? workspace.activeFile.replace(/\.[^.]+$/, "");
+      const activeLanguage = languageForFile(workspace.activeFile);
+      const targetFile = requested.includes(".") ? requested : `${requested}${activeLanguage === "cpp" ? ".cpp" : activeLanguage === "csharp" ? ".cs" : ".c"}`;
       if (workspace.files[targetFile] === undefined) {
-        appendOutput(`No such C source file: ${targetFile}`, "stderr");
+        appendOutput(`No such native source file: ${targetFile}`, "stderr");
         return;
       }
-      void executeC(workspace.files[targetFile], targetFile, true, "terminal");
+      void executeNative(workspace.files[targetFile], targetFile, true, "terminal");
       return;
     }
     if (commandName === "run" || commandName === "python") {
@@ -1358,7 +1363,7 @@ export default function Home() {
         </button>
         <button
           className="top-icon-button"
-          title="Open .py or .c files"
+          title="Open Python, C, C++ or C# files"
           onClick={() => uploadInputRef.current?.click()}
         >
           <FolderOpen size={16} />
@@ -1367,7 +1372,7 @@ export default function Home() {
         <input
           ref={uploadInputRef}
           type="file"
-          accept=".py,.c,text/x-python,text/x-c"
+          accept=".py,.c,.cpp,.cc,.cxx,.hpp,.hh,.hxx,.cs,text/x-python,text/x-c,text/x-c++,text/x-csharp"
           multiple
           onChange={handleSourceFilesOpen}
           hidden
@@ -1408,7 +1413,7 @@ export default function Home() {
             <button
               className="subtle-icon"
               onClick={createFile}
-              title="New Python or C file"
+              title="New Python, C, C++ or C# file"
             >
               <Plus size={16} />
             </button>
@@ -1520,7 +1525,7 @@ export default function Home() {
                     <span>
                       {packages.length + cLibraries.length
                         ? `${packages.length} Python · ${cLibraries.length} C selected`
-                        : "Manage Python and C dependencies"}
+                        : "Manage Python, C, C++ and C# profiles"}
                     </span>
                   </span>
                   <ChevronDown size={13} />
@@ -1530,11 +1535,11 @@ export default function Home() {
                     <Zap size={15} />
                   </div>
                   <div className="runtime-copy">
-                    <strong>Python + C runtimes</strong>
+                    <strong>Python + C/C++/C# runtimes</strong>
                     <span>
                       {runtimeReady
-                        ? "Python 3.12 ready · C GCC on demand"
-                        : "Python WebAssembly · C compiler on demand"}
+                        ? "Python 3.12 ready · C/C++/C# compilers on demand"
+                        : "Python WebAssembly · native compilers on demand"}
                     </span>
                   </div>
                   <span
@@ -1692,7 +1697,7 @@ export default function Home() {
               />
             ) : (
               <div className="editor-no-file">
-                No file open. Choose one in Explorer or create a Python file.
+                No file open. Choose one in Explorer or create a source file.
               </div>
             )}
             {workspace.activeFile && (
@@ -1799,10 +1804,10 @@ export default function Home() {
                 <div className="terminal-actions">
                   <span
                     className="terminal-runtime-label"
-                    title={workspace.activeFile.endsWith(".c") ? C_COMPILER_LABEL : "Python 3.12 running in WebAssembly"}
+                    title={languageForFile(workspace.activeFile) === "python" ? "Python 3.12 running in WebAssembly" : `${NATIVE_PROFILES[languageForFile(workspace.activeFile) as NativeLanguage]?.label ?? "Native"} · Wandbox`}
                   >
                     <TerminalSquare size={14} />
-                    {workspace.activeFile.endsWith(".c") ? "C" : "Python"}
+                    {languageForFile(workspace.activeFile) === "python" ? "Python" : NATIVE_PROFILES[languageForFile(workspace.activeFile) as NativeLanguage]?.label ?? "Native"}
                   </span>
                   <button
                     className="subtle-icon"
@@ -1977,8 +1982,8 @@ export default function Home() {
                         </span>
                         <span className="terminal-session-muted">via</span>
                         <span className="terminal-session-python">
-                          <NerdIcon glyph={workspace.activeFile.endsWith(".c") ? NERD_GLYPHS.c : NERD_GLYPHS.python} />
-                          {workspace.activeFile.endsWith(".c") ? C_COMPILER_LABEL : "Python 3.12"}
+                          <NerdIcon glyph={languageForFile(workspace.activeFile) === "python" ? NERD_GLYPHS.python : languageForFile(workspace.activeFile) === "c" ? NERD_GLYPHS.c : languageForFile(workspace.activeFile) === "cpp" ? NERD_GLYPHS.cpp : NERD_GLYPHS.csharp} />
+                          {languageForFile(workspace.activeFile) === "python" ? "Python 3.12" : `${NATIVE_PROFILES[languageForFile(workspace.activeFile) as NativeLanguage]?.label ?? "Native"} · Wandbox`}
                         </span>
                         <span className="terminal-session-muted">via</span>
                         <span className="terminal-session-runtime">
@@ -2071,8 +2076,8 @@ export default function Home() {
                 <span className="terminal-status-spacer" />
                 <Clock3 size={12} />
                 <span>
-                  {workspace.activeFile.endsWith(".c")
-                    ? C_COMPILER_LABEL
+                  {languageForFile(workspace.activeFile) !== "python" && languageForFile(workspace.activeFile) !== "unknown"
+                    ? `${NATIVE_PROFILES[languageForFile(workspace.activeFile) as NativeLanguage]?.label ?? "Native"} · Wandbox`
                     : runtimeReady
                       ? "Python 3.12 · WebAssembly"
                       : "Python 3.12 · first run downloads runtime"}
@@ -2104,7 +2109,7 @@ export default function Home() {
               <span>Spaces: 4</span>
               <span>UTF-8</span>
               <span>
-                {workspace.activeFile.endsWith(".c") ? "C17" : "Python 3"}
+                {languageForFile(workspace.activeFile) === "python" ? "Python 3" : NATIVE_PROFILES[languageForFile(workspace.activeFile) as NativeLanguage]?.displayStandard ?? "Source"}
               </span>
               <button
                 className="status-terminal-toggle"

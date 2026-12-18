@@ -5,6 +5,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { languageForFile } from "@/lib/nativeRuntime";
 
 type Props = {
   value: string;
@@ -187,6 +188,12 @@ const commonMethods = [
   "upper",
   "values",
 ];
+const cppKeywords = new Set([
+  "alignas", "alignof", "asm", "bool", "catch", "class", "constexpr", "const_cast", "delete", "dynamic_cast", "explicit", "export", "false", "friend", "namespace", "new", "noexcept", "nullptr", "operator", "override", "private", "protected", "public", "reinterpret_cast", "static_cast", "template", "this", "throw", "true", "try", "typename", "using", "virtual", "wchar_t",
+]);
+const csharpKeywords = new Set([
+  "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char", "class", "const", "continue", "decimal", "default", "delegate", "do", "double", "else", "enum", "event", "explicit", "false", "finally", "fixed", "float", "for", "foreach", "if", "implicit", "in", "int", "interface", "internal", "is", "lock", "long", "namespace", "new", "null", "object", "operator", "out", "override", "params", "private", "protected", "public", "readonly", "ref", "return", "sealed", " short", "sizeof", "stackalloc", "static", "string", "struct", "switch", "this", "throw", "true", "try", "typeof", "uint", "ulong", "unchecked", "unsafe", "ushort", "using", "virtual", "void", "volatile", "while", "var", "async", "await",
+]);
 const cKeywords = new Set([
   "auto",
   "break",
@@ -224,6 +231,8 @@ const cKeywords = new Set([
   "true",
   "false",
 ]);
+const cppBuiltins = ["std", "cout", "cin", "cerr", "endl", "vector", "string", "map", "set", "sort", "max", "min", "size", "make_pair"];
+const csharpBuiltins = ["Console", "WriteLine", "ReadLine", "Convert", "Math", "DateTime", "List", "Dictionary", "String", "ToString"];
 const cBuiltins = [
   "printf",
   "scanf",
@@ -345,8 +354,12 @@ export default function CodeEditor({
     useState<CompletionState | null>(null);
   const [selectedCompletion, setSelectedCompletion] = useState(0);
   const lines = useMemo(() => value.split("\n"), [value]);
-  const isPython = fileName.endsWith(".py");
-  const isC = fileName.endsWith(".c");
+  const language = languageForFile(fileName);
+  const isPython = language === "python";
+  const isC = language === "c";
+  const isCpp = language === "cpp";
+  const isCSharp = language === "csharp";
+  const isNative = isC || isCpp || isCSharp;
 
   const reportCursor = (target: HTMLTextAreaElement) => {
     const beforeCursor = target.value.slice(0, target.selectionStart);
@@ -377,16 +390,16 @@ export default function CodeEditor({
     const start = lineStart + wordMatch.index;
     const isMember = target.value[start - 1] === ".";
     const lowerQuery = query.toLowerCase();
-    const candidates: Completion[] = isC
-      ? [...cKeywords, ...cBuiltins].map((name) => ({
+    const candidates: Completion[] = isNative
+      ? [...(isCSharp ? csharpKeywords : isCpp ? cppKeywords : cKeywords), ...(isCSharp ? csharpBuiltins : isCpp ? cppBuiltins : cBuiltins)].map((name) => ({
           label: name,
-          detail: cKeywords.has(name)
-            ? "C keyword"
-            : "C standard library function",
-          kind: cKeywords.has(name)
+          detail: (cKeywords.has(name) || cppKeywords.has(name) || csharpKeywords.has(name))
+            ? `${isCSharp ? "C#" : isCpp ? "C++" : "C"} keyword`
+            : `${isCSharp ? "C#" : isCpp ? "C++" : "C"} library symbol`,
+          kind: (cKeywords.has(name) || cppKeywords.has(name) || csharpKeywords.has(name))
             ? ("keyword" as const)
             : ("function" as const),
-          insertion: cBuiltins.includes(name) ? `${name}()` : name,
+          insertion: (cBuiltins.includes(name) || cppBuiltins.includes(name) || csharpBuiltins.includes(name)) ? `${name}()` : name,
         }))
       : isMember
         ? commonMethods.map((name) => ({
@@ -605,7 +618,8 @@ export default function CodeEditor({
       const currentLine = target.value.slice(0, start).split("\n").at(-1) ?? "";
       const indentation = currentLine.match(/^\s*/)?.[0] ?? "";
       const extraIndent =
-        isPython && /:\s*(?:#.*)?$/.test(currentLine.trimEnd()) ? "    " : "";
+        isPython && /:\s*(?:#.*)?$/.test(currentLine.trimEnd()) ? "    " :
+        isNative && /[{]\s*$/.test(currentLine.trimEnd()) ? "    " : "";
       if (indentation || extraIndent) {
         event.preventDefault();
         const insertion = `\n${indentation}${extraIndent}`;
@@ -670,7 +684,7 @@ export default function CodeEditor({
           autoCapitalize="off"
           autoComplete="off"
           autoCorrect="off"
-          aria-label={`${fileName} ${isC ? "C" : "Python"} source code`}
+          aria-label={`${fileName} ${isPython ? "Python" : isCSharp ? "C#" : isCpp ? "C++" : "C"} source code`}
           wrap="off"
         />
       </div>
@@ -679,7 +693,7 @@ export default function CodeEditor({
           className="completion-popup"
           style={{ left: completionState.left, top: completionState.top }}
           role="listbox"
-          aria-label={`${isC ? "C" : "Python"} completions`}
+          aria-label={`${isPython ? "Python" : isCSharp ? "C#" : isCpp ? "C++" : "C"} completions`}
         >
           {completionState.items.map((item, index) => (
             <button
@@ -710,9 +724,9 @@ export default function CodeEditor({
           </div>
         </div>
       )}
-      {!isPython && !isC && (
+      {!isPython && !isNative && (
         <div className="editor-warning">
-          Only .py and .c files can run in this workspace.
+          Supported runnable files: .py, .c, .cpp, .cc, .cxx and .cs.
         </div>
       )}
     </div>
