@@ -11,7 +11,7 @@ export type NativeProfile = {
 
 export const NATIVE_PROFILES: Record<NativeLanguage, NativeProfile> = {
   c: { language: "c", label: "C", compiler: "gcc-head-c", standard: "-std=c17", extensions: [".c"], displayStandard: "C17" },
-  cpp: { language: "cpp", label: "C++", compiler: "gcc-head", standard: "-std=c++20", extensions: [".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx"], displayStandard: "C++20" },
+  cpp: { language: "cpp", label: "C++", compiler: "gcc-head", standard: "-std=c++20", extensions: [".cpp"], displayStandard: "C++20" },
   csharp: { language: "csharp", label: "C#", compiler: "mono-6.12.0.199", extensions: [".cs"], displayStandard: "C# · Mono 6.12" },
 };
 
@@ -42,6 +42,7 @@ export type NativeCompileResult = {
   programOutput: string;
   programError: string;
   programMessage: string;
+  status: string;
 };
 
 type WandboxResponse = { status?: string; compiler_output?: string; compiler_error?: string; compiler_message?: string; program_output?: string; program_error?: string; program_message?: string };
@@ -58,12 +59,14 @@ export async function compileAndRunNative(
   signal?: AbortSignal,
 ): Promise<NativeCompileResult> {
   const profile = NATIVE_PROFILES[language];
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 45_000);
   let response: Response;
   try {
     response = await fetch("https://wandbox.org/api/compile.json", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      signal,
+      signal: signal ?? controller.signal,
       body: JSON.stringify({
         compiler: profile.compiler,
         code: source,
@@ -73,9 +76,11 @@ export async function compileAndRunNative(
       }),
     });
   } catch (error) {
+    window.clearTimeout(timeout);
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new Error(`${profile.label} compiler service is unavailable. Check your network connection and try again.`);
   }
+  window.clearTimeout(timeout);
   if (!response.ok) throw new Error(`${profile.label} compiler service returned HTTP ${response.status}.`);
   const result = (await response.json()) as WandboxResponse;
   const compilerError = result.compiler_error ?? "";
@@ -88,5 +93,6 @@ export async function compileAndRunNative(
     programOutput: result.program_output ?? "",
     programError,
     programMessage: result.program_message ?? "",
+    status: result.status ?? "unknown",
   };
 }

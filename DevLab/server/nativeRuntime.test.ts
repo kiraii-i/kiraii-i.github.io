@@ -11,7 +11,8 @@ describe("native language routing", () => {
     expect(languageForFile("main.py")).toBe("python");
     expect(languageForFile("main.c")).toBe("c");
     expect(languageForFile("main.cpp")).toBe("cpp");
-    expect(languageForFile("header.hpp")).toBe("cpp");
+    expect(languageForFile("main.cpp")).toBe("cpp");
+    expect(languageForFile("header.hpp")).toBe("unknown");
     expect(languageForFile("Program.cs")).toBe("csharp");
     expect(languageForFile("README.md")).toBe("unknown");
   });

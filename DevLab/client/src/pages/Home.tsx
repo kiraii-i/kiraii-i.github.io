@@ -221,7 +221,7 @@ function getNerdFileIcon(name: string) {
   const extension = name.toLowerCase().split(".").pop() ?? "";
   if (extension === "py") return { glyph: NERD_GLYPHS.python, kind: "python" };
   if (extension === "c") return { glyph: NERD_GLYPHS.c, kind: "c" };
-  if (["cpp", "cc", "cxx", "hpp", "hh", "hxx"].includes(extension)) return { glyph: NERD_GLYPHS.cpp, kind: "cpp" };
+  if (extension === "cpp") return { glyph: NERD_GLYPHS.cpp, kind: "cpp" };
   if (extension === "cs") return { glyph: NERD_GLYPHS.csharp, kind: "csharp" };
   if (extension === "md") return { glyph: NERD_GLYPHS.markdown, kind: "markdown" };
   return { glyph: NERD_GLYPHS.file, kind: "file" };
@@ -414,7 +414,7 @@ export default function Home() {
     event: ChangeEvent<HTMLInputElement>,
   ) => {
     const files = Array.from(event.target.files ?? []).filter((file) =>
-      /\.(py|c|cpp|cc|cxx|hpp|hh|hxx|cs)$/i.test(file.name),
+      /\.(py|c|cpp|cs)$/i.test(file.name),
     );
     event.target.value = "";
     if (!files.length) return;
@@ -677,9 +677,9 @@ export default function Home() {
     const rawName = window.prompt("Name your Python, C, C++ or C# file", "new_file.cpp");
     if (!rawName) return;
     const name = rawName.trim();
-    if (!/^[a-zA-Z0-9_-]+\.(py|c|cpp|cc|cxx|hpp|hh|hxx|cs)$/.test(name)) {
+    if (!/^[a-zA-Z0-9_-]+\.(py|c|cpp|cs)$/.test(name)) {
       window.alert(
-        "Use a simple filename ending in .py, .c, .cpp, .cc, .cxx, .hpp, .hh, .hxx or .cs.",
+        "Use a simple filename ending in .py, .c, .cpp or .cs.",
       );
       return;
     }
@@ -738,9 +738,9 @@ export default function Home() {
     const value = window.prompt("Rename source file", oldName);
     if (value === null) return;
     const newName = value.trim();
-    if (!/^[a-zA-Z0-9_-]+\.(py|c|cpp|cc|cxx|hpp|hh|hxx|cs)$/.test(newName)) {
+    if (!/^[a-zA-Z0-9_-]+\.(py|c|cpp|cs)$/.test(newName)) {
       window.alert(
-        "Use a simple filename ending in .py, .c, .cpp, .cc, .cxx, .hpp, .hh, .hxx or .cs.",
+        "Use a simple filename ending in .py, .c, .cpp or .cs.",
       );
       return;
     }
@@ -853,10 +853,10 @@ export default function Home() {
         const language = languageForFile(targetFile);
         if (language === "python" || language === "unknown") throw new Error("Unsupported native source file.");
         const result = await compileAndRunNative(language, code);
-        if (result.compilerOutput)
-          appendOutput(result.compilerOutput, "stdout");
-        if (result.compilerError) {
-          appendOutput(result.compilerError, "stderr");
+        if (result.compilerOutput || result.compilerMessage)
+          appendOutput(result.compilerOutput || result.compilerMessage, "stdout");
+        if (result.compilerError || result.status !== "0") {
+          appendOutput(result.compilerError || result.compilerMessage || `Compiler exited with status ${result.status}.`, "stderr");
           setRunState("error");
           return;
         }
@@ -866,12 +866,14 @@ export default function Home() {
           [artifact]: `${NATIVE_PROFILES[language].label} · ${new Date().toLocaleTimeString()}`,
         }));
         if (!buildOnly) {
-          if (result.programOutput)
-            appendOutput(result.programOutput, "stdout");
+          if (result.programOutput || result.programMessage)
+            appendOutput(result.programOutput || result.programMessage, "stdout");
           if (result.programError) appendOutput(result.programError, "stderr");
+          if (!result.programOutput && !result.programMessage && !result.programError)
+            appendOutput("Program finished without output.", "system");
         }
         setRunState(
-          result.programError && !result.programOutput ? "error" : "done",
+          result.programError || result.status !== "0" ? "error" : "done",
         );
       } catch (error) {
         appendOutput(
@@ -1372,7 +1374,7 @@ export default function Home() {
         <input
           ref={uploadInputRef}
           type="file"
-          accept=".py,.c,.cpp,.cc,.cxx,.hpp,.hh,.hxx,.cs,text/x-python,text/x-c,text/x-c++,text/x-csharp"
+          accept=".py,.c,.cpp,.cs,text/x-python,text/x-c,text/x-c++,text/x-csharp"
           multiple
           onChange={handleSourceFilesOpen}
           hidden
