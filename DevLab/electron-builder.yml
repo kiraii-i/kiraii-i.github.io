@@ -8,6 +8,7 @@ directories:
 files:
   - dist/public/**/*
   - electron/main.cjs
+  - electron/preload.cjs
 asar: true
 compression: maximum
 win:

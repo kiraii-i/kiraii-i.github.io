@@ -319,6 +319,7 @@ export default function Home() {
   const [pendingInputValue, setPendingInputValue] = useState("");
   const [cursorPosition, setCursorPosition] = useState({ line: 1, column: 1 });
   const [runtimeReady, setRuntimeReady] = useState(false);
+  const [localRuntimeStatus, setLocalRuntimeStatus] = useState<Awaited<ReturnType<NonNullable<Window["devlabRuntime"]>["getStatus"]>> | null>(null);
   const [consoleLines, setConsoleLines] = useState<OutputLine[]>([]);
   const [compiledArtifacts, setCompiledArtifacts] = useState<
     Record<string, string>
@@ -333,6 +334,8 @@ export default function Home() {
   const [terminalFindQuery, setTerminalFindQuery] = useState("");
   const [terminalMenuOpen, setTerminalMenuOpen] = useState(false);
   const [terminalNotice, setTerminalNotice] = useState("");
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [commandPaletteQuery, setCommandPaletteQuery] = useState("");
   const workerRef = useRef<ReturnType<typeof createPythonWorker> | null>(null);
   const terminalResizeStart = useRef<{
     x: number;
@@ -1225,8 +1228,58 @@ export default function Home() {
   };
 
   useEffect(() => {
+    if (!window.devlabRuntime?.isDesktop) return;
+    let active = true;
+    void window.devlabRuntime.getStatus().then((status) => {
+      if (active) setLocalRuntimeStatus(status);
+    }).catch(() => {
+      if (active) setLocalRuntimeStatus(null);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     const handleShortcuts = (event: KeyboardEvent) => {
       const modifier = event.metaKey || event.ctrlKey;
+      if (modifier && event.shiftKey && event.key.toLowerCase() === "p") {
+        event.preventDefault();
+        setCommandPaletteOpen(true);
+        setCommandPaletteQuery("");
+        requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".command-palette-input")?.focus());
+        return;
+      }
+      if (modifier && event.key.toLowerCase() === "p") {
+        event.preventDefault();
+        setCommandPaletteOpen(true);
+        setCommandPaletteQuery("");
+        requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".command-palette-input")?.focus());
+        return;
+      }
+      if (modifier && event.shiftKey && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        setSearchOpen(true);
+        requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".search-input")?.focus());
+        return;
+      }
+      if (modifier && event.key.toLowerCase() === "b") {
+        event.preventDefault();
+        setSidebarOpen((open) => !open);
+      }
+      if (modifier && event.key.toLowerCase() === "j") {
+        event.preventDefault();
+        setTerminalVisible((visible) => !visible);
+      }
+      if (modifier && event.key.toLowerCase() === "w" && openFiles.length) {
+        event.preventDefault();
+        closeFileTab(workspace.activeFile);
+      }
+      if (modifier && event.key === "Tab" && openFiles.length) {
+        event.preventDefault();
+        const current = openFiles.indexOf(workspace.activeFile);
+        selectFile(openFiles[(current + 1) % openFiles.length]);
+      }
       if (modifier && event.key.toLowerCase() === "s") {
         event.preventDefault();
         try {
@@ -1285,6 +1338,10 @@ export default function Home() {
         event.preventDefault();
         setTerminalVisible((visible) => !visible);
       }
+      if (event.key === "Escape" && commandPaletteOpen) {
+        setCommandPaletteOpen(false);
+        setCommandPaletteQuery("");
+      }
       if (event.key === "Escape" && packageManagerOpen)
         setPackageManagerOpen(false);
       if (event.key === "Escape" && searchOpen) setSearchOpen(false);
@@ -1297,7 +1354,7 @@ export default function Home() {
     };
     window.addEventListener("keydown", handleShortcuts);
     return () => window.removeEventListener("keydown", handleShortcuts);
-  }, [packageManagerOpen, runCode, runState, searchOpen, stopRun, terminalFindOpen, terminalMenuOpen, workspace]);
+  }, [commandPaletteOpen, openFiles, packageManagerOpen, runCode, runState, searchOpen, stopRun, terminalFindOpen, terminalMenuOpen, workspace]);
 
   const handleClear = () => setConsoleLines([]);
   const copyTerminalOutput = async () => {
@@ -1323,6 +1380,20 @@ export default function Home() {
   const errorSummary = errorLine
     ? `Runtime error on line ${errorLine}`
     : "Compiler and runtime details are shown in Terminal.";
+  const commandItems = [
+    { id: "run", label: "Run active file", shortcut: "Ctrl+Enter", action: () => runCode() },
+    { id: "new", label: "Create new file", shortcut: "", action: createFile },
+    { id: "open", label: "Open source files", shortcut: "", action: () => uploadInputRef.current?.click() },
+    { id: "theme", label: "Toggle theme", shortcut: "", action: () => setTheme((current) => current === "dark" ? "light" : "dark") },
+    { id: "terminal", label: "Toggle Terminal", shortcut: "Ctrl+J", action: () => setTerminalVisible((visible) => !visible) },
+    { id: "search", label: "Find in file", shortcut: "Ctrl+F", action: () => setSearchOpen(true) },
+    { id: "replace", label: "Find and replace", shortcut: "Ctrl+H", action: () => setSearchOpen(true) },
+    { id: "explorer", label: "Toggle Explorer", shortcut: "Ctrl+B", action: () => setSidebarOpen((open) => !open) },
+    { id: "zip", label: "Download project ZIP", shortcut: "", action: downloadProject },
+  ];
+  const filteredCommandItems = commandItems.filter((item) =>
+    item.label.toLocaleLowerCase().includes(commandPaletteQuery.trim().toLocaleLowerCase()),
+  );
 
   return (
     <div className="ide-shell" data-theme={theme}>
@@ -1539,13 +1610,15 @@ export default function Home() {
                   <div className="runtime-copy">
                     <strong>Python + C/C++/C# runtimes</strong>
                     <span>
-                      {runtimeReady
-                        ? "Python 3.12 ready · C/C++/C# compilers on demand"
-                        : "Python WebAssembly · native compilers on demand"}
+                      {localRuntimeStatus
+                        ? `Offline tools · ${Object.values(localRuntimeStatus.tools).filter((tool) => tool.available).length}/4 detected`
+                        : runtimeReady
+                          ? "Python 3.12 ready · C/C++/C# compilers on demand"
+                          : "Online runtime · local tools checked in Desktop"}
                     </span>
                   </div>
                   <span
-                    className={`runtime-status ${runtimeReady ? "runtime-status-ready" : ""}`}
+                    className={`runtime-status ${runtimeReady || localRuntimeStatus ? "runtime-status-ready" : ""}`}
                   />
                 </div>
                 {Object.keys(compiledArtifacts).length > 0 && (
@@ -2128,6 +2201,61 @@ export default function Home() {
           </footer>
         </main>
       </div>
+
+      {commandPaletteOpen && (
+        <div
+          className="modal-backdrop command-palette-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setCommandPaletteOpen(false);
+          }}
+        >
+          <div className="package-modal command-palette-modal" role="dialog" aria-modal="true" aria-label="Command Palette">
+            <div className="modal-header">
+              <div className="modal-heading-icon"><Zap size={16} /></div>
+              <div>
+                <h2>Command Palette</h2>
+                <p>Search and run DevLab commands</p>
+              </div>
+              <button className="modal-close" onClick={() => setCommandPaletteOpen(false)} aria-label="Close Command Palette"><X size={15} /></button>
+            </div>
+            <div className="command-palette-search">
+              <Search size={15} />
+              <input
+                className="command-palette-input"
+                value={commandPaletteQuery}
+                onChange={(event) => setCommandPaletteQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setCommandPaletteOpen(false);
+                  if (event.key === "Enter" && filteredCommandItems[0]) {
+                    filteredCommandItems[0].action();
+                    setCommandPaletteOpen(false);
+                    setCommandPaletteQuery("");
+                  }
+                }}
+                placeholder="Type a command…"
+                autoComplete="off"
+                autoFocus
+              />
+            </div>
+            <div className="command-palette-list">
+              {filteredCommandItems.length ? filteredCommandItems.map((item) => (
+                <button
+                  key={item.id}
+                  className="command-palette-item"
+                  onClick={() => {
+                    item.action();
+                    setCommandPaletteOpen(false);
+                    setCommandPaletteQuery("");
+                  }}
+                >
+                  <span>{item.label}</span>
+                  {item.shortcut && <kbd>{item.shortcut}</kbd>}
+                </button>
+              )) : <div className="command-palette-empty">No matching commands</div>}
+            </div>
+          </div>
+        </div>
+      )}
 
       <PackageManager
         open={packageManagerOpen}

@@ -59,6 +59,14 @@ export async function compileAndRunNative(
   signal?: AbortSignal,
 ): Promise<NativeCompileResult> {
   const profile = NATIVE_PROFILES[language];
+  if (window.devlabRuntime?.isDesktop) {
+    try {
+      const local = await window.devlabRuntime.runLocal({ language, source, stdin });
+      if (!local.unavailable) return local;
+    } catch {
+      // Fall through to the Online runtime when a local tool is unavailable.
+    }
+  }
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 45_000);
   let response: Response;

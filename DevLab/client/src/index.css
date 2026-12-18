@@ -1132,3 +1132,14 @@ button:focus-visible, textarea:focus-visible { outline: 1px solid rgba(0, 122, 2
 .ide-shell[data-theme="dark"] .completion-kind-built-in { color: var(--syntax-builtin); }
 .ide-shell[data-theme="dark"] .completion-kind-function,
 .ide-shell[data-theme="dark"] .completion-kind-method { color: var(--syntax-function); }
+
+.command-palette-backdrop { z-index: 40; align-items: start; padding-top: 12vh; }
+.command-palette-modal { width: min(100%, 620px); max-height: min(620px, 75dvh); }
+.command-palette-search { display: flex; align-items: center; gap: 9px; padding: 12px 18px; color: var(--muted); border-bottom: 1px solid var(--border); }
+.command-palette-search input { min-width: 0; flex: 1; color: var(--text); border: 0; outline: 0; background: transparent; font: 12px var(--font-code); }
+.command-palette-search input::placeholder { color: var(--faint); }
+.command-palette-list { overflow: auto; padding: 8px; }
+.command-palette-item { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 11px; color: var(--text); border: 1px solid transparent; border-radius: 6px; background: transparent; text-align: left; font-size: 11px; }
+.command-palette-item:hover, .command-palette-item:focus-visible { border-color: var(--border); outline: 0; background: var(--panel-raised); }
+.command-palette-item kbd { padding: 3px 6px; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; background: var(--panel-soft); font: 9px var(--font-code); }
+.command-palette-empty { padding: 24px 12px; color: var(--muted); text-align: center; font-size: 11px; }
