@@ -1,0 +1,38 @@
+name: Build DevLab Windows
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "devlab-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: DevLab
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: DevLab/pnpm-lock.yaml
+      - name: Enable pnpm
+        run: corepack enable
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build Windows installer and portable app
+        run: pnpm run desktop:dist
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevLab-Windows
+          path: DevLab/release/*
+          if-no-files-found: error

@@ -1,0 +1,29 @@
+appId: com.devlab.ide
+productName: DevLab
+copyright: Copyright © 2026 DevLab
+artifactName: ${productName}-${version}-${arch}.${ext}
+directories:
+  output: release
+  buildResources: electron/resources
+files:
+  - dist/public/**/*
+  - electron/main.cjs
+asar: true
+compression: maximum
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  requestedExecutionLevel: asInvoker
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: DevLab
+portable:
+  artifactName: DevLab-Portable-${version}-${arch}.${ext}

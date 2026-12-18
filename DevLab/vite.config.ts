@@ -171,7 +171,7 @@ function vitePluginPublicPlatformConfig(): Plugin {
 const plugins = [vitePluginPublicPlatformConfig(), react(), tailwindcss(), jsxLocPlugin(), vitePluginManusDebugCollector()];
 
 export default defineConfig({
-  base: "/",
+  base: process.env.DEVLAB_DESKTOP === "1" ? "./" : "/",
   plugins,
   resolve: {
     alias: {

@@ -13,7 +13,11 @@
     "db:push": "drizzle-kit generate && drizzle-kit migrate",
     "db:migrate": "drizzle-kit migrate",
     "dev:static": "vite --host 0.0.0.0 --port ${PORT:-3000} --strictPort",
-    "build:static": "vite build"
+    "build:static": "vite build",
+    "build:desktop": "DEVLAB_DESKTOP=1 vite build",
+    "desktop:dir": "pnpm run build:desktop && electron-builder --dir --win --x64",
+    "desktop:dist": "pnpm run build:desktop && electron-builder --win nsis portable --x64",
+    "desktop:portable": "pnpm run build:desktop && electron-builder --win portable --x64"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1164.0",
@@ -95,6 +99,8 @@
     "add": "^2.0.6",
     "autoprefixer": "^10.4.20",
     "drizzle-kit": "^0.31.11",
+    "electron": "^39.8.10",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.25.0",
     "pnpm": "10.18.0",
     "postcss": "^8.4.47",
@@ -106,5 +112,12 @@
     "vite": "^7.3.7",
     "vitest": "^2.1.4"
   },
-  "packageManager": "pnpm@10.18.0"
+  "packageManager": "pnpm@10.18.0",
+  "main": "electron/main.cjs",
+  "description": "DevLab offline-first cloud IDE for Python, C, C++ and C#.",
+  "author": "DevLab",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kiraii-i/kiraii-i.github.io.git"
+  }
 }
