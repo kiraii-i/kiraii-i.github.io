@@ -14,7 +14,7 @@
     "db:migrate": "drizzle-kit migrate",
     "dev:static": "vite --host 0.0.0.0 --port ${PORT:-3000} --strictPort",
     "build:static": "vite build",
-    "build:desktop": "DEVLAB_DESKTOP=1 vite build",
+    "build:desktop": "cross-env DEVLAB_DESKTOP=1 vite build",
     "desktop:dir": "pnpm run build:desktop && electron-builder --dir --win --x64",
     "desktop:dist": "pnpm run build:desktop && electron-builder --win nsis portable --x64",
     "desktop:portable": "pnpm run build:desktop && electron-builder --win portable --x64"
@@ -98,6 +98,7 @@
     "@vitejs/plugin-react": "^5.0.4",
     "add": "^2.0.6",
     "autoprefixer": "^10.4.20",
+    "cross-env": "^10.1.0",
     "drizzle-kit": "^0.31.11",
     "electron": "^39.8.10",
     "electron-builder": "^26.18.0",
