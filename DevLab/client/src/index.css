@@ -1143,3 +1143,6 @@ button:focus-visible, textarea:focus-visible { outline: 1px solid rgba(0, 122, 2
 .command-palette-item:hover, .command-palette-item:focus-visible { border-color: var(--border); outline: 0; background: var(--panel-raised); }
 .command-palette-item kbd { padding: 3px 6px; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; background: var(--panel-soft); font: 9px var(--font-code); }
 .command-palette-empty { padding: 24px 12px; color: var(--muted); text-align: center; font-size: 11px; }
+.monaco-code-editor { min-height: 0; flex: 1; }
+.monaco-code-editor > .monaco-editor { width: 100% !important; height: 100% !important; }
+.monaco-code-editor .overflow-guard { border-radius: 0; }
