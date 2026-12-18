@@ -27,7 +27,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Build Windows installer and portable app
-        run: pnpm run desktop:dist
+        run: pnpm exec electron-builder --win nsis portable --x64 --publish never
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:

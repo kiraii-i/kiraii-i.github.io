@@ -1,7 +1,7 @@
 appId: com.devlab.ide
 productName: DevLab
 copyright: Copyright © 2026 DevLab
-artifactName: ${productName}-${version}-${arch}.${ext}
+artifactName: ${productName}-Setup-${version}-${arch}.${ext}
 directories:
   output: release
   buildResources: electron/resources
